@@ -25,6 +25,7 @@ subdir('util')
 subdir('generate')
 subdir('GLdispatch')
 subdir('OpenGL')
+subdir('app_profile')
 
 if get_option('egl')
   subdir('EGL')

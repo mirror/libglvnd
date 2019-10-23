@@ -116,6 +116,14 @@ AS_IF([test "x$enable_entrypoint_patching" = "xyes"],
       [AC_DEFINE([GLDISPATCH_ENABLE_PATCHING], 1,
       [Define to 1 to enable entrypoint patching in libGLdispatch.])])
 
+AC_ARG_ENABLE([app-profile],
+    [AS_HELP_STRING([--app-profile],
+        [Do not build or use the app profile library @<:@default=enabled@:>@])],
+    [enable_app_profile="$enableval"],
+    [enable_app_profile=yes]
+)
+AM_CONDITIONAL([ENABLE_APP_PROFILE], [test "x$enable_app_profile" = "xyes"])
+
 dnl
 dnl Arch/platform-specific settings. Copied from mesa
 dnl
@@ -437,6 +445,7 @@ AC_CONFIG_FILES([Makefile
                  src/GLdispatch/Makefile
                  src/GLdispatch/vnd-glapi/Makefile
                  src/util/Makefile
+                 src/app_profile/Makefile
                  tests/Makefile
                  tests/dummy/Makefile])
 AC_OUTPUT

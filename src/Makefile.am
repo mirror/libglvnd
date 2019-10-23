@@ -1,5 +1,6 @@
 SUBDIRS =
 SUBDIRS += util
+SUBDIRS += app_profile
 SUBDIRS += GLdispatch
 SUBDIRS += OpenGL
 
