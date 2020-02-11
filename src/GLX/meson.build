@@ -44,6 +44,7 @@ libGLX = shared_library(
     dep_dl, dep_x11, dep_glx, idep_gldispatch, idep_trace,
     idep_glvnd_pthread, idep_utils_misc,
     idep_app_error_check, idep_winsys_dispatch,
+    idep_AppProfile,
   ],
   gnu_symbol_visibility : 'hidden',
   install : true,
