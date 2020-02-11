@@ -30,6 +30,7 @@ struct __EGLvendorInfoRec {
     EGLBoolean supportsGLES;
 
     EGLBoolean supportsDevice;
+    EGLBoolean supportsDeviceQuery;
     EGLBoolean supportsPlatformDevice;
     EGLBoolean supportsPlatformGbm;
     EGLBoolean supportsPlatformX11;

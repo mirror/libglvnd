@@ -48,6 +48,7 @@
 #include "utils_misc.h"
 
 #include "lkdhash.h"
+#include "app_profile.h"
 
 #if !defined(HAVE_RTLD_NOLOAD)
 #define RTLD_NOLOAD 0
@@ -267,6 +268,192 @@ static EGLenum GuessPlatformType(EGLNativeDisplayType display_id)
     return EGL_NONE;
 };
 
+static EGLBoolean FindOffloadDevice(const char *vendorName, const uint8_t *uuid,
+        __EGLvendorInfo **ret_vendor, EGLDeviceEXT *ret_device)
+{
+    struct glvnd_list *vendorList = __eglLoadVendors();
+    __EGLvendorInfo *vendor;
+
+    glvnd_list_for_each_entry(vendor, vendorList, entry) {
+        const char *name;
+        EGLDeviceEXT *devices;
+        EGLint num = 0;
+        EGLBoolean found = EGL_FALSE;
+        EGLint i;
+
+        if (!vendor->supportsDevice || !vendor->supportsDeviceQuery) {
+            continue;
+        }
+        if (vendor->staticDispatch.queryDeviceBinaryEXT == NULL) {
+            continue;
+        }
+        if (vendor->eglvc.getVendorString == NULL) {
+            continue;
+        }
+
+        name = vendor->eglvc.getVendorString(__EGL_VENDOR_OFFLOAD_NAME);
+        if (name == NULL || strcmp(name, vendorName) != 0) {
+            continue;
+        }
+
+        if (!vendor->staticDispatch.queryDevicesEXT(0, NULL, &num) || num <= 0) {
+            continue;
+        }
+
+        devices = malloc(num * sizeof(EGLDeviceEXT));
+        if (devices == NULL) {
+            return EGL_FALSE;
+        }
+
+        if (!vendor->staticDispatch.queryDevicesEXT(num, devices, &num) || num <= 0) {
+            free(devices);
+            continue;
+        }
+
+        for (i=0; i<num; i++) {
+            static const char NAME_PERSISTENT_ID[] = "EGL_EXT_device_persistent_id";
+            const char *str;
+            uint8_t deviceUUID[16];
+            EGLint size = 0;
+
+            str = vendor->staticDispatch.queryDeviceStringEXT(devices[i], EGL_EXTENSIONS);
+            if (str == NULL || !IsTokenInString(str, NAME_PERSISTENT_ID, sizeof(NAME_PERSISTENT_ID) - 1, " ")) {
+                continue;
+            }
+
+            str = vendor->staticDispatch.queryDeviceStringEXT(devices[i], EGL_DRIVER_NAME_EXT);
+            if (str == NULL || strcmp(str, vendorName) != 0) {
+                continue;
+            }
+
+            if (!vendor->staticDispatch.queryDeviceBinaryEXT(devices[i],
+                        EGL_DEVICE_UUID_EXT, sizeof(deviceUUID), deviceUUID, &size)
+                    || size != sizeof(deviceUUID)) {
+                continue;
+            }
+
+            if (memcmp(deviceUUID, uuid, sizeof(deviceUUID)) != 0) {
+                continue;
+            }
+
+            // We found a matching device, so use it.
+            *ret_device = devices[i];
+            *ret_vendor = vendor;
+            found = EGL_TRUE;
+            break;
+        }
+        free(devices);
+
+        if (found) {
+            return EGL_TRUE;
+        }
+    }
+
+    return EGL_FALSE;
+}
+
+static EGLBoolean TryOffloadDisplay(EGLenum platform,
+        void *native_display, const EGLAttrib *attrib_list,
+        const char *funcName,
+        __EGLvendorInfo **ret_vendor, EGLDisplay *ret_dpy)
+{
+    static const uintptr_t PROFILE_HINTS[] = {
+        GLVND_PROFILE_HINT_API_NAME, (uintptr_t) "egl",
+        0
+    };
+
+    GLVNDProfile *profile;
+    int major, minor;
+    int i, devCount;
+    const char **profileVendors = NULL;
+    const uint8_t **profileUUIDs = NULL;
+    EGLAttrib *newAttribs = NULL;
+    int attribCount = 0;
+    EGLBoolean found = EGL_FALSE;
+
+    if (platform == EGL_PLATFORM_DEVICE_EXT) {
+        return EGL_FALSE;
+    }
+
+    // Count the number of attributes, and see if the application already
+    // specified a device.
+    if (attrib_list != NULL) {
+        for (attribCount = 0; attrib_list[attribCount] != EGL_NONE; attribCount += 2) {
+            if (attrib_list[attribCount] == EGL_DEVICE_EXT) {
+                // The application already specified a device.
+                return EGL_FALSE;
+            }
+        }
+    }
+
+    glvndProfileGetVersion(&major, &minor);
+    if (major != PROFILE_VERSION_MAJOR) {
+        return EGL_FALSE;
+    }
+    
+    profile = glvndProfileLoad(PROFILE_HINTS);
+    if (profile == NULL) {
+        return EGL_FALSE;
+    }
+
+    devCount = glvndProfileGetAttribute(profile, GLVND_PROFILE_ATTRIB_OFFLOAD_DEVICE_UUID, 0, NULL, NULL);
+    if (devCount <= 0) {
+        glvndProfileFree(profile);
+        return EGL_FALSE;
+    }
+    profileUUIDs = alloca(devCount * sizeof(const uint8_t *));
+    profileVendors = alloca(devCount * sizeof(const char *));
+    if (glvndProfileGetAttribute(profile, GLVND_PROFILE_ATTRIB_OFFLOAD_DEVICE_UUID,
+                devCount, NULL, (uintptr_t *) profileUUIDs) != devCount)
+    {
+        glvndProfileFree(profile);
+        return EGL_FALSE;
+    }
+    if (glvndProfileGetAttribute(profile, GLVND_PROFILE_ATTRIB_OFFLOAD_VENDOR_NAME,
+                devCount, NULL, (uintptr_t *) profileVendors) != devCount)
+    {
+        glvndProfileFree(profile);
+        return EGL_FALSE;
+    }
+
+    // Allocate a copy of the attribute list, with an EGL_DEVICE_EXT attribute
+    // appended to the end.
+    newAttribs = malloc((attribCount * 2 + 3) * sizeof(EGLAttrib));
+    if (newAttribs == NULL) {
+        glvndProfileFree(profile);
+        return EGL_FALSE;
+    }
+    if (attribCount > 0) {
+        memcpy(newAttribs, attrib_list, attribCount * 2 * sizeof(EGLAttrib));
+    }
+    newAttribs[attribCount] = EGL_DEVICE_EXT;
+    newAttribs[attribCount + 1] = 0;
+    newAttribs[attribCount + 2] = EGL_NONE;
+
+    for (i = 0; i < devCount; i++) {
+        __EGLvendorInfo *vendor = NULL;
+        EGLDeviceEXT dev = EGL_NO_DEVICE_EXT;
+        EGLDisplay dpy;
+
+        if (!FindOffloadDevice(profileVendors[i], profileUUIDs[i], &vendor, &dev)) {
+            continue;
+        }
+
+        newAttribs[attribCount + 1] = (EGLAttrib) dev;
+        dpy = vendor->eglvc.getPlatformDisplay(platform, native_display, newAttribs);
+        if (dpy != NULL) {
+            *ret_vendor = vendor;
+            *ret_dpy = dpy;
+            found = EGL_TRUE;
+            break;
+        }
+    }
+
+    glvndProfileFree(profile);
+    free(newAttribs);
+    return found;
+}
+
 static EGLDisplay GetPlatformDisplayCommon(EGLenum platform,
         void *native_display, const EGLAttrib *attrib_list,
         const char *funcName)
@@ -306,6 +493,21 @@ static EGLDisplay GetPlatformDisplayCommon(EGLenum platform,
             __eglReportCritical(EGL_BAD_ALLOC, funcName, __eglGetThreadLabel(),
                     "Can't allocate display");
             return EGL_NO_DISPLAY;
+        }
+    }
+
+    if (dpyInfo == NULL) {
+        EGLDisplay dpy = EGL_NO_DISPLAY;
+        __EGLvendorInfo *vendor = NULL;
+
+        if (TryOffloadDisplay(platform, native_display, attrib_list, funcName,
+                    &vendor, &dpy)) {
+            dpyInfo = __eglAddDisplay(dpy, vendor);
+            if (dpyInfo == NULL) {
+                __eglReportCritical(EGL_BAD_ALLOC, funcName, __eglGetThreadLabel(),
+                        "Can't allocate display");
+                return EGL_NO_DISPLAY;
+            }
         }
     }
 

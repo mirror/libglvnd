@@ -44,6 +44,7 @@ GL_DISPATCH_DIR = ../GLdispatch
 libEGL_la_CFLAGS =  -I$(srcdir)/$(UTHASH_DIR)
 libEGL_la_CFLAGS += -I$(srcdir)/$(UTIL_DIR)
 libEGL_la_CFLAGS += -I$(srcdir)/$(GL_DISPATCH_DIR)
+libEGL_la_CFLAGS += -I$(top_srcdir)/src/app_profile
 libEGL_la_CFLAGS += -I$(top_srcdir)/include
 if ENABLE_X11
 libEGL_la_CFLAGS += $(X11_CFLAGS)
@@ -65,6 +66,7 @@ libEGL_la_LIBADD += $(UTIL_DIR)/libutils_misc.la
 libEGL_la_LIBADD += $(UTIL_DIR)/libcJSON.la
 libEGL_la_LIBADD += $(UTIL_DIR)/libwinsys_dispatch.la
 libEGL_la_LIBADD += libEGL_dispatch_stubs.la
+libEGL_la_LIBADD += $(top_builddir)/src/app_profile/libGlvndAppProfile.la
 
 libEGL_la_LDFLAGS = -shared -Wl,-Bsymbolic -version-info 2:0:1 $(LINKER_FLAG_NO_UNDEFINED)
 
