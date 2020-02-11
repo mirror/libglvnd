@@ -37,6 +37,7 @@ typedef struct
     InstanceLayerBase base; // Must be first
 
     VkInstance instance;
+    GLVNDProfile *profile;
 
     PFN_vkGetInstanceProcAddr fpGetInstanceProcAddr;
     PFN_vkDestroyInstance fpDestroyInstance;

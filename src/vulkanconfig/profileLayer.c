@@ -110,6 +110,24 @@ static VkResult VKAPI_CALL vk_profileCreateInstance(
     layerData->fpEnumeratePhysicalDeviceGroups = (PFN_vkEnumeratePhysicalDeviceGroups)fpGetInstanceProcAddr(*pInstance, "vkEnumeratePhysicalDeviceGroups");
     layerData->fpEnumeratePhysicalDeviceGroupsKHR = (PFN_vkEnumeratePhysicalDeviceGroups)fpGetInstanceProcAddr(*pInstance, "vkEnumeratePhysicalDeviceGroupsKHR");
 
+    // We rely on vkGetPhysicalDeviceProperties2, so if it isn't available,
+    // then don't bother loading a profile.
+    if (layerData->fpGetPhysicalDeviceProperties2 != NULL) {
+        static const uintptr_t PROFILE_HINTS[] = {
+            GLVND_PROFILE_HINT_API_NAME, (uintptr_t) "vulkan",
+            0
+        };
+        layerData->profile = glvndProfileLoad(PROFILE_HINTS);
+        if (layerData->profile != NULL) {
+            if (glvndProfileGetAttribute(layerData->profile, GLVND_PROFILE_ATTRIB_OFFLOAD_DEVICE_UUID, 0, NULL, NULL) <= 0) {
+                // We don't have an offload device configured, so free the
+                // profile now.
+                glvndProfileFree(layerData->profile);
+                layerData->profile = NULL;
+            }
+        }
+    }
+
     AddInstanceLayerData(*pInstance, &layerData->base);
     return VK_SUCCESS;
 }
