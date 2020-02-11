@@ -43,3 +43,6 @@ if get_option('gles2')
   subdir('GLESv2')
 endif
 
+if with_vulkan
+  subdir('vulkanconfig')
+endif

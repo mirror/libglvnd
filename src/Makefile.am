@@ -13,6 +13,10 @@ SUBDIRS += GLX
 SUBDIRS += GL
 endif
 
+if ENABLE_VULKAN
+SUBDIRS += vulkanconfig
+endif
+
 if ENABLE_GLES1
 SUBDIRS += GLESv1
 endif

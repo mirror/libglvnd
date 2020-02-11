@@ -89,3 +89,8 @@ option(
   value : true,
   description : 'Build and use the app profile library.'
 )
+option(
+  'vulkan',
+  type : 'feature',
+  description : 'Build the Vulkan app profile layer.'
+)
