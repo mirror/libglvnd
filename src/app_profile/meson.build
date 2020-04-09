@@ -28,6 +28,7 @@ if get_option('app-profile')
     [
       'app_profile.c',
       'app_profile_config.c',
+      'toml.c',
     ],
     c_args : [
       '-DSYSCONFDIR="@0@"'.format(join_paths(get_option('prefix'), get_option('sysconfdir'))),
