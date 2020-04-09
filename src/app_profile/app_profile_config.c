@@ -23,10 +23,263 @@
  * MATERIALS OR THE USE OR OTHER DEALINGS IN THE MATERIALS.
  */
 
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <limits.h>
+#include <unistd.h>
+
 #include "app_profile_internal.h"
+#include "utils_misc.h"
+
+/// The maximum length of the value in /proc/self/comm.
+#define COMM_LENGTH 16
+
+/**
+ * The directory relative to $XDG_CONFIG_HOME to look for user-specific config
+ * files.
+ */
+static const char *USER_PROFILE_DIR = "glvnd/profiles.d";
+
+/**
+ * System-wide directories to look for config files.
+ *
+ * This list uses the same $SYSCONF/glvnd and $DATADIR/glvnd directories that
+ * we use for the EGL JSON files.
+ */
+static const char *PROFILE_DIRS[] =
+{
+    SYSCONFDIR "/glvnd/profiles.d",
+    DATADIR "/glvnd/profiles.d",
+};
+static const int PROFILE_DIR_COUNT = sizeof(PROFILE_DIRS) / sizeof(PROFILE_DIRS[0]);
+
+typedef struct
+{
+    GLVNDProfile *profile;
+    char *configHome;
+    const char **configDirs;
+
+    const char *api;
+    char *exe;
+    char comm[COMM_LENGTH];
+
+    char *userConfigDirBuf;
+} ParserState;
+
+/**
+ * Removes any trailing slashes from \p path.
+ *
+ * This will not reduce the path to an empty string, so it's safe to pass the
+ * root directory "/".
+ */
+static void TrimSlashes(char *path)
+{
+    size_t len = strlen(path);
+    while (len > 1 && path[len - 1] == '/') {
+        path[--len] = '\x00';
+    }
+}
+
+/**
+ * Looks up or constructs $XDG_CONFIG_HOME.
+ */
+static int GetUserConfigDir(char **path)
+{
+    const char *env;
+
+    env = getenv("XDG_CONFIG_HOME");
+    if (env != NULL) {
+        *path = strdup(env);
+        if (path == NULL) {
+            return -1;
+        }
+        TrimSlashes(*path);
+        return 0;
+    }
+
+    env = getenv("HOME");
+    if (env != NULL) {
+        if (glvnd_asprintf(path, "%s/.config", env) < 0) {
+            *path = NULL;
+            return -1;
+        }
+        TrimSlashes(*path);
+        return 0;
+    }
+
+    *path = NULL;
+    return 0;
+}
+
+/**
+ * Fills in the default list of directories to look for config files.
+ */
+static int GetDefaultConfigDirs(ParserState *parser)
+{
+    int i;
+    int index = 0;
+    int count = PROFILE_DIR_COUNT;
+
+    if (parser->configHome != NULL) {
+        if (glvnd_asprintf(&parser->userConfigDirBuf, "%s/%s", parser->configHome, USER_PROFILE_DIR) < 0) {
+            parser->userConfigDirBuf = NULL;
+            return -1;
+        }
+        count++;
+    }
+
+    // Allocate enough space for the directories plus a NULL terminator.
+    parser->configDirs = malloc(sizeof(const char *) * (count + 1));
+    if (parser->configDirs == NULL) {
+        return -1;
+    }
+
+    if (parser->userConfigDirBuf != NULL) {
+        parser->configDirs[index++] = parser->userConfigDirBuf;
+    }
+
+    for (i=0; i<PROFILE_DIR_COUNT; i++) {
+        parser->configDirs[index++] = PROFILE_DIRS[i];
+    }
+    parser->configDirs[index] = NULL;
+    parser->configDirs = parser->configDirs;
+
+    return 0;
+}
+
+/**
+ * Resolves a symbolic link.
+ *
+ * \param path The path to resolve.
+ * \return The resolved path, or NULL if it couldn't be resolved. The string is
+ *      allocated with malloc, so the caller must free it.
+ */
+static char *ResolveSymlink(const char *path)
+{
+    ssize_t size = 256;
+    char *buf = NULL;
+
+    while (size < INT_MAX / 2) {
+        ssize_t n;
+        buf = malloc(size);
+        if (buf == NULL) {
+            return NULL;
+        }
+
+        n = readlink(path, buf, size - 1);
+        if (n < 0) {
+            free(buf);
+            return NULL;
+        }
+
+        // If readlink didn't use up the whole buffer, then the buffer was big
+        // enough.
+        if (n < size - 1) {
+            buf[n] = '\x00';
+            return buf;
+        }
+
+        // Otherwise, free the buffer and we'll try again with a bigger one.
+        free(buf);
+        size *= 2;
+    }
+
+    return NULL;
+}
+
+static size_t ReadFileInto(const char *filename, char *buf, size_t bufSize)
+{
+    FILE *f;
+    size_t n;
+
+    f = fopen(filename, "r");
+    if (f == NULL) {
+        return 0;
+    }
+
+    n = fread(buf, 1, bufSize - 1, f);
+    fclose(f);
+
+    buf[n] = '\x00';
+    return n;
+}
+
+static int InitParserState(ParserState *parser, GLVNDProfile *profile, const uintptr_t *hints)
+{
+    const char *env;
+    size_t len;
+
+    parser->profile = profile;
+
+    if (hints != NULL) {
+        int i;
+        for (i = 0; hints[i] != 0; i++) {
+            if (hints[i] == GLVND_PROFILE_HINT_EXECUTABLE_NAME) {
+                parser->exe = strdup((const char *) hints[i + 1]);
+                if (parser->exe == NULL) {
+                    return -1;
+                }
+            }
+            else if (hints[i] == GLVND_PROFILE_HINT_API_NAME) {
+                parser->api = (const char *) hints[i + 1];
+            }
+        }
+    }
+
+    if (parser->exe == NULL) {
+        parser->exe = ResolveSymlink("/proc/self/exe");
+    }
+    len = ReadFileInto("/proc/self/comm", parser->comm, sizeof(parser->comm));
+    if (len > 0) {
+        if (parser->comm[len - 1] == '\n') {
+            parser->comm[--len] = '\x00';
+        }
+    }
+
+    if (GetUserConfigDir(&parser->configHome) != 0) {
+        return -1;
+    }
+
+    env = getenv("__GLVND_PROFILE_DIRS");
+    if (env != NULL) {
+        int i;
+        char **dirs = SplitString(env, NULL, ":");
+        if (dirs == NULL) {
+            return -1;
+        }
+        // Trim any trailing '/' characters on these
+        for (i=0; dirs[i] != NULL; i++) {
+            TrimSlashes(dirs[i]);
+        }
+        parser->configDirs = (const char **) dirs;
+    } else {
+        if (GetDefaultConfigDirs(parser) != 0) {
+            return -1;
+        }
+    }
+
+    return 0;
+}
+
+static void FreeParserState(ParserState *parser)
+{
+    free(parser->configHome);
+    free(parser->userConfigDirBuf);
+    free(parser->configDirs);
+    free(parser->exe);
+}
+
 
 int ReadConfigFile(GLVNDProfile *profile, const uintptr_t *hints)
 {
-    // We don't have a config file format defined or implemented yet.
+    ParserState parser = {};
+
+    if (InitParserState(&parser, profile, hints) != 0) {
+        FreeParserState(&parser);
+        return -1;
+    }
+
+    FreeParserState(&parser);
     return 0;
 }
