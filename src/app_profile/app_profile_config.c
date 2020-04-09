@@ -28,6 +28,8 @@
 #include <stdlib.h>
 #include <limits.h>
 #include <unistd.h>
+#include <dirent.h>
+#include <fnmatch.h>
 
 #include "app_profile_internal.h"
 #include "utils_misc.h"
@@ -54,6 +56,35 @@ static const char *PROFILE_DIRS[] =
 };
 static const int PROFILE_DIR_COUNT = sizeof(PROFILE_DIRS) / sizeof(PROFILE_DIRS[0]);
 
+/**
+ * The pattern to use with fnmatch(3) to identify config files.
+ */
+static const char *CONFIG_FILE_PATTERN = "*.conf";
+
+/**
+ * Returns codes for the ConfigFileCallback callback.
+ */
+typedef enum
+{
+    /**
+     * Indicates that we should stop searching any more config files and return
+     * success.
+     */
+    PARSE_SUCCESS,
+
+    /**
+     * Indicates that we should continue on to the next config file or
+     * directory.
+     */
+    PARSE_CONTINUE,
+
+    /**
+     * Indicates that we should stop searching any more config files and return
+     * failure.
+     */
+    PARSE_ERROR,
+} ParseFileResult;
+
 typedef struct
 {
     GLVNDProfile *profile;
@@ -66,6 +97,16 @@ typedef struct
 
     char *userConfigDirBuf;
 } ParserState;
+
+/**
+ * A callback used to process each config file in \c ScanConfigFiles.
+ *
+ * \param parser The parser state.
+ * \param path The full path of the file to parse.
+ * \return A ParseFileResult value. ScanConfigFiles will stop scanning if
+ *      the callback returns a value other than PARSE_CONTINUE.
+ */
+typedef ParseFileResult (*ConfigFileCallback) (ParserState *parser, const char *path);
 
 /**
  * Removes any trailing slashes from \p path.
@@ -270,16 +311,93 @@ static void FreeParserState(ParserState *parser)
     free(parser->exe);
 }
 
+static int ScandirFilter(const struct dirent *ent)
+{
+#if defined(HAVE_DIRENT_DTYPE)
+    // Ignore the entry if we know that it's not a regular file or symlink.
+    if (ent->d_type != DT_REG && ent->d_type != DT_LNK && ent->d_type != DT_UNKNOWN) {
+        return 0;
+    }
+#endif
+
+    // Otherwise, select any JSON files.
+    if (fnmatch(CONFIG_FILE_PATTERN, ent->d_name, 0) == 0) {
+        return 1;
+    } else {
+        return 0;
+    }
+}
+
+static int CompareFilenames(const struct dirent **ent1, const struct dirent **ent2)
+{
+    return strcmp((*ent1)->d_name, (*ent2)->d_name);
+}
+
+/**
+ * Scans the config directories for config files.
+ *
+ * For each file it finds, it will call \p callback. It will stop if when the
+ * callback returns a value other than \c PARSE_CONTINUE.
+ *
+ * \param parse The parser state.
+ * \param callback The callback function to call. If the callback returns
+ *      any value other than \c PARSE_CONTINUE, then we'll stop scanning and
+ *      return.
+ * \return Zero on success. Non-zero on error, including if the callback
+ *      returns \c PARSE_ERROR.
+ */
+static int ScanConfigFiles(ParserState *parser, ConfigFileCallback callback)
+{
+    int i;
+    char *path;
+    ParseFileResult result = PARSE_CONTINUE;
+
+    for (i = 0; parser->configDirs[i] != NULL && result == PARSE_CONTINUE; i++) {
+        int j, count;
+        struct dirent **entries = NULL;
+
+        count = scandir(parser->configDirs[i], &entries, ScandirFilter, CompareFilenames);
+        if (count <= 0) {
+            continue;
+        }
+
+        for (j = 0; j < count && result == PARSE_CONTINUE; j++) {
+            if (glvnd_asprintf(&path, "%s/%s", parser->configDirs[i], entries[j]->d_name) >= 0) {
+                result = callback(parser, path);
+                free(path);
+            } else {
+                result = PARSE_ERROR;
+            }
+        }
+        for (j=0; j<count; j++) {
+            free(entries[j]);
+        }
+        free(entries);
+    }
+
+    return (result == PARSE_ERROR ? -1 : 0);
+}
+
+static ParseFileResult ParseConfigFile(ParserState *parser, const char *path)
+{
+    // TODO: This is where we'll parse a config file and look for a matching
+    // profile.
+    return PARSE_CONTINUE;
+}
 
 int ReadConfigFile(GLVNDProfile *profile, const uintptr_t *hints)
 {
     ParserState parser = {};
+    int result;
 
     if (InitParserState(&parser, profile, hints) != 0) {
         FreeParserState(&parser);
         return -1;
     }
 
+    result = ScanConfigFiles(&parser, ParseConfigFile);
+
     FreeParserState(&parser);
-    return 0;
+
+    return result;
 }
