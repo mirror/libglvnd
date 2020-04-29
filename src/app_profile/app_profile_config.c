@@ -427,10 +427,170 @@ static int ScanConfigFiles(ParserState *parser, ConfigFileCallback callback)
     return (result == PARSE_ERROR ? -1 : 0);
 }
 
+/**
+ * Parses an array of device strings from a profile.
+ *
+ * \param parser The parser state.
+ * \param array A string array of device ID strings.
+ * \return 0 on success, or -1 if there's an internal error.
+ */
+static int ParseDeviceArray(ParserState *parser, toml_array_t *array)
+{
+    if (toml_array_kind(array) == 'v' && toml_array_type(array) == 's') {
+        int i;
+        for (i=0; i<toml_array_nelem(array); i++) {
+            const char *raw = toml_raw_at(array, i);
+            char *val;
+            if (toml_rtos(raw, &val) != 0) {
+                return -1;
+            }
+
+            if (AddDeviceID(parser->profile, val) != 0) {
+                free(val);
+                return -1;
+            }
+            free(val);
+        }
+    }
+    return 0;
+}
+
+/**
+ * A helper function to match an array of strings.
+ *
+ * \param array The array to match.
+ * \param matchValue The value to match to the profile.
+ * \param useFnmatch If non-zero, then use fnmatch instead of strcmp.
+ * \return Nonzero if the string matches, zero if it does not.
+ */
+static int MatchStringArray(toml_array_t *array, const char *matchValue, int useFnmatch)
+{
+    int i;
+
+    if (toml_array_kind(array) != 'v' || toml_array_type(array) != 's') {
+        // This isn't an array of strings. That's invalid, so treat it as a
+        // mismatch.
+        return 0;
+    }
+
+    if (matchValue == NULL || matchValue[0] == '\x00') {
+        // We don't have whatever value we're supposed to match, so treat this
+        // as a mismatch.
+        return 0;
+    }
+
+    for (i = 0; i < toml_array_nelem(array); i++) {
+        const char *raw = toml_raw_at(array, i);
+        char *val;
+        int result = 0;
+
+        if (toml_rtos(raw, &val) != 0) {
+            return 0;
+        }
+
+        if (useFnmatch) {
+            result = (fnmatch(val, matchValue, 0) == 0);
+        } else {
+            result = (strcmp(val, matchValue) == 0);
+        }
+        free(val);
+
+        if (result != 0) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+/**
+ * Checks to see if a profile matches the current process.
+ *
+ * \return 1 if the profile matches. Zero if it doesn't match.
+ */
+static int CheckProfileMatch(ParserState *parser, toml_table_t *profileNode)
+{
+    toml_table_t *matchNode = toml_table_in(profileNode, "match");
+    int foundAny = 0;
+    toml_array_t *array;
+
+    if (matchNode == NULL) {
+        return 0;
+    }
+
+    array = toml_array_in(matchNode, "exe");
+    if (array != NULL) {
+        foundAny = 1;
+        if (!MatchStringArray(array, parser->exe, 1)) {
+            return 0;
+        }
+    }
+
+    array = toml_array_in(matchNode, "comm");
+    if (array != NULL) {
+        foundAny = 1;
+        if (!MatchStringArray(array, parser->comm, 1)) {
+            return 0;
+        }
+    }
+
+    array = toml_array_in(matchNode, "api");
+    if (array != NULL) {
+        foundAny = 1;
+        if (!MatchStringArray(array, parser->api, 0)) {
+            return 0;
+        }
+    }
+
+    if (!foundAny) {
+        return 0;
+    }
+
+    return 1;
+}
+
+/**
+ * Fills in the profile data from the config file.
+ *
+ * \return Zero on success, non-zero on error.
+ */
+static int GetProfileData(ParserState *parser, toml_table_t *profileNode)
+{
+    toml_array_t *array;
+    const char *raw;
+    int ival;
+
+    array = toml_array_in(profileNode, "devices");
+    if (array != NULL) {
+        if (ParseDeviceArray(parser, array) != 0) {
+            return -1;
+        }
+    }
+
+    raw = toml_raw_in(profileNode, "filter_devices");
+    if (raw != NULL && toml_rtob(raw, &ival) == 0) {
+        parser->profile->filterDevices = ival;
+    }
+
+    return 0;
+}
+
 static ParseFileResult ParseConfigFile(ParserState *parser, const char *path, toml_table_t *root)
 {
-    // TODO: This is where we'll parse a config file and look for a matching
-    // profile.
+    toml_array_t *profileList = toml_array_in(root, "profile");
+    if (profileList != NULL && toml_array_kind(profileList) == 't') {
+        int i;
+        for (i=0; i<toml_array_nelem(profileList); i++) {
+            toml_table_t *node = toml_table_at(profileList, i);
+            if (CheckProfileMatch(parser, node)) {
+                if (GetProfileData(parser, node) != 0) {
+                    return PARSE_ERROR;
+                }
+                return PARSE_SUCCESS;
+            }
+        }
+    }
+
     return PARSE_CONTINUE;
 }
 
