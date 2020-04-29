@@ -111,7 +111,7 @@ typedef struct
  * \return A ParseFileResult value. ScanConfigFiles will stop scanning if
  *      the callback returns a value other than PARSE_CONTINUE.
  */
-typedef ParseFileResult (*ConfigFileCallback) (ParserState *parser, const char *path, toml_table_t *root);
+typedef ParseFileResult (*ConfigFileCallback) (ParserState *parser, const char *path, toml_table_t *root, void *param);
 
 /**
  * Removes any trailing slashes from \p path.
@@ -390,7 +390,7 @@ static toml_table_t *ReadTOML(ParserState *parser, const char *path)
  * \return Zero on success. Non-zero on error, including if the callback
  *      returns \c PARSE_ERROR.
  */
-static int ScanConfigFiles(ParserState *parser, ConfigFileCallback callback)
+static int ScanConfigFiles(ParserState *parser, ConfigFileCallback callback, void *param)
 {
     int i;
     char *path;
@@ -410,7 +410,7 @@ static int ScanConfigFiles(ParserState *parser, ConfigFileCallback callback)
                 // If the file isn't readable, then just ignore it.
                 toml_table_t *root = ReadTOML(parser, path);
                 if (root != NULL) {
-                    result = callback(parser, path, root);
+                    result = callback(parser, path, root, param);
                     toml_free(root);
                 }
                 free(path);
@@ -453,6 +453,35 @@ static int ParseDeviceArray(ParserState *parser, toml_array_t *array)
         }
     }
     return 0;
+}
+
+static ParseFileResult ParseConfigAlias(ParserState *parser, const char *path, toml_table_t *root, void *param)
+{
+    const char *aliasName = (const char *) param;
+    toml_table_t *alias;
+    toml_array_t *array;
+
+    alias = toml_table_in(root, "alias");
+    if (alias == NULL) {
+        return PARSE_CONTINUE;
+    }
+
+    alias = toml_table_in(alias, aliasName);
+    if (alias == NULL) {
+        return PARSE_CONTINUE;
+    }
+
+    array = toml_array_in(alias, "devices");
+    if (array != NULL) {
+        if (ParseDeviceArray(parser, array) != 0) {
+            return PARSE_ERROR;
+        }
+    }
+
+    // Note that we could continue searching the rest of the config files here.
+    // If we did, then we'd concatenate the device lists from each file and
+    // remove any duplicates.
+    return PARSE_SUCCESS;
 }
 
 /**
@@ -565,6 +594,17 @@ static int GetProfileData(ParserState *parser, toml_table_t *profileNode)
         if (ParseDeviceArray(parser, array) != 0) {
             return -1;
         }
+    } else {
+        // See if the profile defines an alias.
+        char *value;
+        raw = toml_raw_in(profileNode, "alias");
+        if (raw != NULL && toml_rtos(raw, &value) == 0) {
+            if (ScanConfigFiles(parser, ParseConfigAlias, value) != 0) {
+                free(value);
+                return -1;
+            }
+            free(value);
+        }
     }
 
     raw = toml_raw_in(profileNode, "filter_devices");
@@ -575,7 +615,7 @@ static int GetProfileData(ParserState *parser, toml_table_t *profileNode)
     return 0;
 }
 
-static ParseFileResult ParseConfigFile(ParserState *parser, const char *path, toml_table_t *root)
+static ParseFileResult ParseConfigProfile(ParserState *parser, const char *path, toml_table_t *root, void *param)
 {
     toml_array_t *profileList = toml_array_in(root, "profile");
     if (profileList != NULL && toml_array_kind(profileList) == 't') {
@@ -597,6 +637,7 @@ static ParseFileResult ParseConfigFile(ParserState *parser, const char *path, to
 int ReadConfigFile(GLVNDProfile *profile, const uintptr_t *hints)
 {
     ParserState parser = {};
+    const char *env;
     int result;
 
     if (InitParserState(&parser, profile, hints) != 0) {
@@ -604,7 +645,12 @@ int ReadConfigFile(GLVNDProfile *profile, const uintptr_t *hints)
         return -1;
     }
 
-    result = ScanConfigFiles(&parser, ParseConfigFile);
+    env = getenv("__GLVND_PROFILE_ALIAS");
+    if (env != NULL) {
+        result = ScanConfigFiles(&parser, ParseConfigAlias, (void *) env);
+    } else {
+        result = ScanConfigFiles(&parser, ParseConfigProfile, NULL);
+    }
 
     FreeParserState(&parser);
 
