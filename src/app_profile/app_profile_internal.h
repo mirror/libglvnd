@@ -32,6 +32,20 @@
 extern "C" {
 #endif
 
+typedef struct
+{
+    char *vendor;
+    uint8_t uuid[16];
+} GLVNDProfileDevice;
+
+struct GLVNDProfileRec
+{
+    GLVNDProfileDevice **devices;
+    int deviceCount;
+
+    int filterDevices;
+};
+
 /**
  * Adds a device ID to a profile.
  *

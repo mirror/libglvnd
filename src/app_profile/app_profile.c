@@ -33,20 +33,6 @@
 #include "compiler.h"
 #include "utils_misc.h"
 
-typedef struct
-{
-    char *vendor;
-    uint8_t uuid[16];
-} GLVNDProfileDevice;
-
-struct GLVNDProfileRec
-{
-    GLVNDProfileDevice **devices;
-    int deviceCount;
-
-    int filterDevices;
-};
-
 PUBLIC void glvndProfileGetVersion(int *major, int *minor)
 {
     if (major != NULL) {
