@@ -33,6 +33,10 @@
 
 #include "app_profile_internal.h"
 #include "utils_misc.h"
+#include "toml.h"
+
+#define PROFILE_FORMAT_VERSION_MAJOR 1
+#define PROFILE_FORMAT_VERSION_MINOR 0
 
 /// The maximum length of the value in /proc/self/comm.
 #define COMM_LENGTH 16
@@ -59,7 +63,7 @@ static const int PROFILE_DIR_COUNT = sizeof(PROFILE_DIRS) / sizeof(PROFILE_DIRS[
 /**
  * The pattern to use with fnmatch(3) to identify config files.
  */
-static const char *CONFIG_FILE_PATTERN = "*.conf";
+static const char *CONFIG_FILE_PATTERN = "*.toml";
 
 /**
  * Returns codes for the ConfigFileCallback callback.
@@ -103,10 +107,11 @@ typedef struct
  *
  * \param parser The parser state.
  * \param path The full path of the file to parse.
+ * \param root The root table from the config file.
  * \return A ParseFileResult value. ScanConfigFiles will stop scanning if
  *      the callback returns a value other than PARSE_CONTINUE.
  */
-typedef ParseFileResult (*ConfigFileCallback) (ParserState *parser, const char *path);
+typedef ParseFileResult (*ConfigFileCallback) (ParserState *parser, const char *path, toml_table_t *root);
 
 /**
  * Removes any trailing slashes from \p path.
@@ -333,6 +338,45 @@ static int CompareFilenames(const struct dirent **ent1, const struct dirent **en
     return strcmp((*ent1)->d_name, (*ent2)->d_name);
 }
 
+static toml_table_t *ReadTOML(ParserState *parser, const char *path)
+{
+    FILE *f;
+    toml_table_t *root;
+    const char *raw;
+    char *version = NULL;
+    int major, minor, n;
+
+    f = fopen(path, "r");
+    if (f == NULL) {
+        return NULL;
+    }
+
+    root = toml_parse_file(f, NULL, 0);
+    fclose(f);
+    if (root == NULL) {
+        return NULL;
+    }
+
+    // Check the version number in the config file. The major version number
+    // must match, and the minor version can be the current or any previous
+    // version.
+    raw = toml_raw_in(root, "version");
+    if (raw == NULL || toml_rtos(raw, &version) != 0) {
+        // The version number is missing or the wrong type.
+        toml_free(root);
+        return NULL;
+    }
+    n = sscanf(version, "%d.%d", &major, &minor);
+    free(version);
+    if (n != 2 || major != PROFILE_FORMAT_VERSION_MAJOR
+            || minor > PROFILE_FORMAT_VERSION_MINOR) {
+        toml_free(root);
+        return NULL;
+    }
+
+    return root;
+}
+
 /**
  * Scans the config directories for config files.
  *
@@ -363,7 +407,12 @@ static int ScanConfigFiles(ParserState *parser, ConfigFileCallback callback)
 
         for (j = 0; j < count && result == PARSE_CONTINUE; j++) {
             if (glvnd_asprintf(&path, "%s/%s", parser->configDirs[i], entries[j]->d_name) >= 0) {
-                result = callback(parser, path);
+                // If the file isn't readable, then just ignore it.
+                toml_table_t *root = ReadTOML(parser, path);
+                if (root != NULL) {
+                    result = callback(parser, path, root);
+                    toml_free(root);
+                }
                 free(path);
             } else {
                 result = PARSE_ERROR;
@@ -378,7 +427,7 @@ static int ScanConfigFiles(ParserState *parser, ConfigFileCallback callback)
     return (result == PARSE_ERROR ? -1 : 0);
 }
 
-static ParseFileResult ParseConfigFile(ParserState *parser, const char *path)
+static ParseFileResult ParseConfigFile(ParserState *parser, const char *path, toml_table_t *root)
 {
     // TODO: This is where we'll parse a config file and look for a matching
     // profile.
