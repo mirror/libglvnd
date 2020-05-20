@@ -42,6 +42,7 @@ libVkAppProfile_la_SOURCES =
 libVkAppProfile_la_SOURCES += profileLayer.c
 libVkAppProfile_la_SOURCES += profileLayer.h
 libVkAppProfile_la_SOURCES += instanceMap.c
+libVkAppProfile_la_SOURCES += instanceMap.h
 libVkAppProfile_la_SOURCES += physDevice.c
 
 EXTRA_DIST = \

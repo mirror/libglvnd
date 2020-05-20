@@ -23,7 +23,7 @@
  * MATERIALS OR THE USE OR OTHER DEALINGS IN THE MATERIALS.
  */
 
-#include "profileLayer.h"
+#include "instanceMap.h"
 
 #include <pthread.h>
 #include <vulkan/vk_layer.h>
@@ -31,7 +31,7 @@
 #include <assert.h>
 
 static pthread_mutex_t instanceMapLock = PTHREAD_MUTEX_INITIALIZER;
-static InstanceLayerData *instanceMap = NULL;
+static InstanceLayerBase *instanceMap = NULL;
 
 static void *GetInstanceKey(VkInstance instance)
 {
@@ -39,10 +39,10 @@ static void *GetInstanceKey(VkInstance instance)
     return dispatchTable;
 }
 
-InstanceLayerData *GetInstanceLayerData(VkInstance instance)
+InstanceLayerBase *GetInstanceLayerData(VkInstance instance)
 {
     void *key = GetInstanceKey(instance);
-    InstanceLayerData *layer = NULL;
+    InstanceLayerBase *layer = NULL;
 
     pthread_mutex_lock(&instanceMapLock);;
     HASH_FIND_PTR(instanceMap, &key, layer);
@@ -50,7 +50,7 @@ InstanceLayerData *GetInstanceLayerData(VkInstance instance)
     return layer;
 }
 
-void AddInstanceLayerData(VkInstance instance, InstanceLayerData *layerData)
+void AddInstanceLayerData(VkInstance instance, InstanceLayerBase *layerData)
 {
     assert (GetInstanceLayerData(instance) == NULL);
 
@@ -60,10 +60,10 @@ void AddInstanceLayerData(VkInstance instance, InstanceLayerData *layerData)
     pthread_mutex_unlock(&instanceMapLock);
 }
 
-InstanceLayerData *RemoveInstanceLayerData(VkInstance instance)
+InstanceLayerBase *RemoveInstanceLayerData(VkInstance instance)
 {
     void *key = GetInstanceKey(instance);
-    InstanceLayerData *layer = NULL;
+    InstanceLayerBase *layer = NULL;
 
     pthread_mutex_lock(&instanceMapLock);;
     HASH_FIND_PTR(instanceMap, &key, layer);

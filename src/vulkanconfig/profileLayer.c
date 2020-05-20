@@ -110,7 +110,7 @@ static VkResult VKAPI_CALL vk_profileCreateInstance(
     layerData->fpEnumeratePhysicalDeviceGroups = (PFN_vkEnumeratePhysicalDeviceGroups)fpGetInstanceProcAddr(*pInstance, "vkEnumeratePhysicalDeviceGroups");
     layerData->fpEnumeratePhysicalDeviceGroupsKHR = (PFN_vkEnumeratePhysicalDeviceGroups)fpGetInstanceProcAddr(*pInstance, "vkEnumeratePhysicalDeviceGroupsKHR");
 
-    AddInstanceLayerData(*pInstance, layerData);
+    AddInstanceLayerData(*pInstance, &layerData->base);
     return VK_SUCCESS;
 }
 
@@ -119,7 +119,7 @@ static VKAPI_ATTR void VKAPI_CALL vk_profileDestroyInstance(
     const VkAllocationCallbacks*                pAllocator)
 {
     if (instance != NULL) {
-        InstanceLayerData *layerData = RemoveInstanceLayerData(instance);
+        InstanceLayerData *layerData = (InstanceLayerData *) RemoveInstanceLayerData(instance);
         layerData->fpDestroyInstance(instance, pAllocator);
         FreeLayerData(layerData);
     }
@@ -134,7 +134,7 @@ static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vk_profileGetInstanceProcAddr(Vk
     } else if (strcmp(pName, "vkEnumeratePhysicalDevices") == 0) {
         return (PFN_vkVoidFunction)vk_profileEnumeratePhysicalDevices;
     } else {
-        InstanceLayerData *layerData = GetInstanceLayerData(instance);
+        InstanceLayerData *layerData = (InstanceLayerData *) GetInstanceLayerData(instance);
         return layerData->fpGetInstanceProcAddr(instance, pName);
     }
 }

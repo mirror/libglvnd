@@ -35,7 +35,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vk_profileEnumeratePhysicalDevices(
     uint32_t*                                   pPhysicalDeviceCount,
     VkPhysicalDevice*                           pPhysicalDevices)
 {
-    InstanceLayerData *layerData = GetInstanceLayerData(instance);
+    InstanceLayerData *layerData = (InstanceLayerData *) GetInstanceLayerData(instance);
 
     return layerData->fpEnumeratePhysicalDevices(instance, pPhysicalDeviceCount, pPhysicalDevices);
 }

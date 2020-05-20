@@ -29,12 +29,13 @@
 #include <pthread.h>
 #include <vulkan/vulkan.h>
 
-#include "uthash.h"
-
-#define NVIDIA_VENDOR_ID 0x10de
+#include "app_profile.h"
+#include "instanceMap.h"
 
 typedef struct
 {
+    InstanceLayerBase base; // Must be first
+
     VkInstance instance;
 
     PFN_vkGetInstanceProcAddr fpGetInstanceProcAddr;
@@ -46,14 +47,7 @@ typedef struct
     PFN_vkGetPhysicalDeviceProperties2 fpGetPhysicalDeviceProperties2;
     PFN_vkEnumeratePhysicalDeviceGroups fpEnumeratePhysicalDeviceGroups;
     PFN_vkEnumeratePhysicalDeviceGroups fpEnumeratePhysicalDeviceGroupsKHR;
-
-    void *key;
-    UT_hash_handle hh;
 } InstanceLayerData;
-
-InstanceLayerData *GetInstanceLayerData(VkInstance instance);
-void AddInstanceLayerData(VkInstance instance, InstanceLayerData *layerData);
-InstanceLayerData *RemoveInstanceLayerData(VkInstance instance);
 
 VKAPI_ATTR VkResult VKAPI_CALL vk_profileEnumeratePhysicalDevices(
     VkInstance                                  instance,
