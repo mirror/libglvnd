@@ -50,12 +50,7 @@ static DEFINE_INITIALIZED_LKDHASH(__EGLdeviceInfo, __eglDeviceHash);
 
 /****************************************************************************/
 
-typedef struct __EGLdisplayInfoHashRec {
-    __EGLdisplayInfo info;
-    UT_hash_handle hh;
-} __EGLdisplayInfoHash;
-
-static DEFINE_INITIALIZED_LKDHASH(__EGLdisplayInfoHash, __eglDisplayInfoHash);
+static DEFINE_INITIALIZED_LKDHASH(__EGLdisplayInfo, __eglDisplayInfoHash);
 
 __eglMustCastToProperFunctionPointerType __eglGetEGLDispatchAddress(const char *procName)
 {
@@ -141,31 +136,31 @@ __EGLvendorInfo *__eglGetVendorFromDisplay(EGLDisplay dpy)
 }
 
 /**
- * Allocates and initializes a __EGLdisplayInfoHash structure.
+ * Allocates and initializes a __EGLdisplayInfo structure.
  *
  * The caller is responsible for adding the structure to the hashtable.
  *
  * \param dpy The display connection.
- * \return A newly-allocated __EGLdisplayInfoHash structure, or NULL on error.
+ * \return A newly-allocated __EGLdisplayInfo structure, or NULL on error.
  */
-static __EGLdisplayInfoHash *InitDisplayInfoEntry(EGLDisplay dpy, __EGLvendorInfo *vendor)
+static __EGLdisplayInfo *InitDisplayInfoEntry(EGLDisplay dpy, __EGLvendorInfo *vendor)
 {
-    __EGLdisplayInfoHash *pEntry;
+    __EGLdisplayInfo *pEntry;
 
-    pEntry = (__EGLdisplayInfoHash *) calloc(1, sizeof(*pEntry));
+    pEntry = calloc(1, sizeof(*pEntry));
     if (pEntry == NULL) {
         return NULL;
     }
 
-    pEntry->info.dpy = dpy;
-    pEntry->info.vendor = vendor;
+    pEntry->dpy = dpy;
+    pEntry->vendor = vendor;
 
     return pEntry;
 }
 
 __EGLdisplayInfo *__eglLookupDisplay(EGLDisplay dpy)
 {
-    __EGLdisplayInfoHash *pEntry = NULL;
+    __EGLdisplayInfo *pEntry = NULL;
 
     if (dpy == EGL_NO_DISPLAY) {
         return NULL;
@@ -176,7 +171,7 @@ __EGLdisplayInfo *__eglLookupDisplay(EGLDisplay dpy)
     LKDHASH_UNLOCK(__eglDisplayInfoHash);
 
     if (pEntry != NULL) {
-        return &pEntry->info;
+        return pEntry;
     } else {
         return NULL;
     }
@@ -184,7 +179,7 @@ __EGLdisplayInfo *__eglLookupDisplay(EGLDisplay dpy)
 
 __EGLdisplayInfo *__eglAddDisplay(EGLDisplay dpy, __EGLvendorInfo *vendor)
 {
-    __EGLdisplayInfoHash *pEntry = NULL;
+    __EGLdisplayInfo *pEntry = NULL;
 
     if (dpy == EGL_NO_DISPLAY) {
         return NULL;
@@ -195,13 +190,13 @@ __EGLdisplayInfo *__eglAddDisplay(EGLDisplay dpy, __EGLvendorInfo *vendor)
     if (pEntry == NULL) {
         pEntry = InitDisplayInfoEntry(dpy, vendor);
         if (pEntry != NULL) {
-            HASH_ADD_PTR(_LH(__eglDisplayInfoHash), info.dpy, pEntry);
+            HASH_ADD_PTR(_LH(__eglDisplayInfoHash), dpy, pEntry);
         }
     }
 
     LKDHASH_UNLOCK(__eglDisplayInfoHash);
-    if (pEntry != NULL && pEntry->info.vendor == vendor) {
-        return &pEntry->info;
+    if (pEntry != NULL && pEntry->vendor == vendor) {
+        return pEntry;
     } else {
         return NULL;
     }
@@ -226,8 +221,6 @@ void __eglMappingInit(void)
 void __eglMappingTeardown(EGLBoolean doReset)
 {
     if (doReset) {
-        //__EGLdisplayInfoHash *dpyInfoEntry, *dpyInfoTmp;
-
         /*
          * If we're just doing fork recovery, we don't actually want to unload
          * any currently loaded vendors _or_ remove any mappings (they should
@@ -239,7 +232,7 @@ void __eglMappingTeardown(EGLBoolean doReset)
         __glvndPthreadFuncs.rwlock_init(&__eglDisplayInfoHash.lock, NULL);
     } else {
         /* Tear down all hashtables used in this file */
-        LKDHASH_TEARDOWN(__EGLdisplayInfoHash,
+        LKDHASH_TEARDOWN(__EGLdisplayInfo,
                          __eglDisplayInfoHash, NULL, NULL, EGL_FALSE);
 
         LKDHASH_TEARDOWN(__EGLdeviceInfo,

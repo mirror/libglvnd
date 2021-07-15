@@ -42,6 +42,8 @@ typedef struct __EGLdisplayInfoRec {
      * The vendor that this display belongs to.
      */
     __EGLvendorInfo *vendor;
+
+    UT_hash_handle hh;
 } __EGLdisplayInfo;
 
 void __eglThreadInitialize(void);
