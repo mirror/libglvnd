@@ -36,11 +36,11 @@ extern "C" {
  * Adds a device ID to a profile.
  *
  * \param profile The profile to modify.
- * \param deviceID The device ID string to add. This function will make a copy
- *      of the string, so the caller can free or modify it.
+ * \param deviceString The device ID string, which should have the format
+ *      "vendor_name/device_uuid".
  * \return Zero on success, non-zero on error.
  */
-int AddDeviceID(GLVNDProfile *profile, const char *vendor, const uint8_t *deviceUUID);
+int AddDeviceID(GLVNDProfile *profile, const char *deviceString);
 
 /**
  * Reads any config files to look for an application profile.

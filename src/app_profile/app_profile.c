@@ -31,6 +31,7 @@
 #include <unistd.h>
 
 #include "compiler.h"
+#include "utils_misc.h"
 
 typedef struct
 {
@@ -54,8 +55,80 @@ PUBLIC void glvndProfileGetVersion(int *major, int *minor)
     }
 }
 
+/**
+ * Parses a UUID from a string.
+ *
+ * This will accept any string that has exactly 32 hexadecimal digits in it.
+ * Any non-digit characters are ignored, so spacing or separators don't matter.
+ */
+static int ParseUUID(const char *str, uint8_t *uuid)
+{
+    uint8_t digits[32];
+    int count = 0;
+    const char *ptr;
+    int i;
+
+    // Extract the values of each hex digit
+    for (ptr = str; *ptr != '\x00' && count < 32; ptr++) {
+        if (*ptr >= '0' && *ptr <= '9') {
+            digits[count++] = *ptr - '0';
+        } else if (*ptr >= 'a' && *ptr <= 'f') {
+            digits[count++] = 10 + *ptr - 'a';
+        } else if (*ptr >= 'A' && *ptr <= 'F') {
+            digits[count++] = 10 + *ptr - 'A';
+        }
+    }
+    if (count != 32) {
+        // There are too few digits in the string
+        return -1;
+    }
+
+    // Make sure that we don't have any extra digits
+    for ( ; *ptr != '\x00'; ptr++) {
+        if (isxdigit(*ptr)) {
+            return -1;
+        }
+    }
+
+    // Fill in the binary UUID value
+    for (i=0; i<16; i++) {
+        uint8_t *pair = &digits[i * 2];
+        uuid[i] = pair[0] << 4 | pair[1];
+    }
+
+    return 0;
+}
+
+/**
+ * Parses the device ID in the __GLVND_PROFILE_DEVICE environment variable.
+ */
+static int ParseDeviceID(GLVNDProfile *profile, const char *env)
+{
+    char **strings = SplitString(env, NULL, ":");
+    int count = 0;
+    int i;
+
+    if (strings == NULL) {
+        return -1;
+    }
+
+    for (i=0; strings[i] != NULL; i++) {
+        char *str = strings[i];
+
+        if (AddDeviceID(profile, str) < 0) {
+            count = -1;
+            break;
+        }
+        count++;
+    }
+
+    free(strings);
+    return count;
+}
+
 PUBLIC GLVNDProfile *glvndProfileLoad(const uintptr_t *hints)
 {
+    const char *env;
     GLVNDProfile *profile;
 
     // If we're running setuid, then don't read anything.
@@ -68,9 +141,19 @@ PUBLIC GLVNDProfile *glvndProfileLoad(const uintptr_t *hints)
         return NULL;
     }
 
-    if (ReadConfigFile(profile, hints) != 0) {
-        glvndProfileFree(profile);
-        return NULL;
+    // First, check to see if the user has explicitly configured the device.
+    env = getenv("__GLVND_PROFILE_DEVICE");
+    if (env != NULL) {
+        int ret = ParseDeviceID(profile, env);
+        if (ret < 0) {
+            glvndProfileFree(profile);
+            return NULL;
+        }
+    } else {
+        if (ReadConfigFile(profile, hints) != 0) {
+            glvndProfileFree(profile);
+            return NULL;
+        }
     }
 
     return profile;
@@ -131,25 +214,28 @@ PUBLIC int glvndProfileGetAttribute(GLVNDProfile *profile, int name, int max,
     }
 }
 
-int AddDeviceID(GLVNDProfile *profile, const char *vendor, const uint8_t *deviceUUID)
+int AddDeviceID(GLVNDProfile *profile, const char *deviceString)
 {
     GLVNDProfileDevice **buf;
     GLVNDProfileDevice *device;
+    const char *sep;
     size_t vendorLen;
+    uint8_t uuid[16];
     int i;
 
-    // Make sure that the vendor name is something sane.
-    if (vendor == NULL || vendor[0] == '\x00'
-            || strchr(vendor, '/') != NULL) {
+    sep = strchr(deviceString, '/');
+    if (sep == NULL || sep == deviceString) {
         return 0;
     }
-    if (deviceUUID == NULL) {
+
+    vendorLen = sep - deviceString;
+    if (ParseUUID(sep + 1, uuid) != 0) {
         return 0;
     }
 
     for (i=0; i<profile->deviceCount; i++) {
-        if (strcmp(profile->devices[i]->vendor, vendor) == 0
-                && memcmp(profile->devices[i]->uuid, deviceUUID, sizeof(profile->devices[i]->uuid)) == 0) {
+        if (strncmp(profile->devices[i]->vendor, deviceString, vendorLen) == 0
+                && memcmp(profile->devices[i]->uuid, uuid, sizeof(profile->devices[i]->uuid)) == 0) {
             // The device is already in the list, so just return.
             return 0;
         }
@@ -161,16 +247,17 @@ int AddDeviceID(GLVNDProfile *profile, const char *vendor, const uint8_t *device
     }
     profile->devices = buf;
 
-    vendorLen = strlen(vendor) + 1;
-    device = malloc(sizeof(GLVNDProfileDevice) + vendorLen);
+    device = malloc(sizeof(GLVNDProfileDevice) + vendorLen + 1);
     if (device == NULL) {
         return -1;
     }
     device->vendor = (char *) (device + 1);
-    memcpy(device->vendor, vendor, vendorLen);
-    memcpy(device->uuid, deviceUUID, sizeof(device->uuid));
+    memcpy(device->vendor, deviceString, vendorLen);
+    device->vendor[vendorLen] = '\x00';
+    memcpy(device->uuid, uuid, sizeof(device->uuid));
 
     profile->devices[profile->deviceCount] = device;
     profile->deviceCount++;
     return 0;
 }
+
