@@ -33,6 +33,16 @@ extern "C" {
 #endif
 
 /**
+ * Adds a device ID to a profile.
+ *
+ * \param profile The profile to modify.
+ * \param deviceID The device ID string to add. This function will make a copy
+ *      of the string, so the caller can free or modify it.
+ * \return Zero on success, non-zero on error.
+ */
+int AddDeviceID(GLVNDProfile *profile, const char *vendor, const uint8_t *deviceUUID);
+
+/**
  * Reads any config files to look for an application profile.
  *
  * If there's a profile for the current process, then this function will update

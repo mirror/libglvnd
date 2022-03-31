@@ -30,6 +30,15 @@
  * \file
  *
  * An application profile interface for configuring GPU offloading.
+ *
+ * This library is used by API-specific libraries (currently, libEGL, libGLX,
+ * and a Vulkan layer) as a common interface for reading configuration
+ * attributes from an application profile. Using a common library like this
+ * ensures that a user can configure an application without needing to know or
+ * care which API the application is going to use.
+ *
+ * Currently, the only attributes defined are used as a vendor-agnostic way to
+ * configure GPU offloading, but other attributes may be added in the future.
  */
 
 #include <stddef.h>
@@ -64,6 +73,45 @@ enum
 };
 
 /**
+ * Attribute names for \c glvndProfileGetAttribute. Each attribute can be an
+ * integer, a string, or some other pointer.
+ */
+enum
+{
+    /**
+     * (String) The name of the vendor to use for GPU offloading.
+     *
+     * If two or more drivers can support the same physical device, then they
+     * may use the same device UUID. In that case, the vendor name is used to
+     * select which driver to use.
+     *
+     * For EGL, this name is the same as the EGL_DRIVER_NAME_EXT string, as
+     * defined by the EGL_EXT_device_persistent_id extension.
+     *
+     * For GLX, this is the name of the vendor library to load.
+     */
+    GLVND_PROFILE_ATTRIB_OFFLOAD_VENDOR_NAME,
+
+    /**
+     * (Binary) The UUID of the device to use for GPU offloading.
+     *
+     * This attribute specifies the UUID of the device to use for offloading as
+     * a 16-byte binary value.
+     *
+     * In EGL, this value will match the EGL_DEVICE_UUID_EXT value defined in
+     * the EGL_EXT_device_persistent_id extension.
+     *
+     * In Vulkan, this value will match the value of
+     * VkPhysicalDeviceIDProperties::deviceUUID.
+     *
+     * Note that the number of valus for
+     * GLVND_PROFILE_ATTRIB_OFFLOAD_DEVICE_UUID and
+     * GLVND_PROFILE_ATTRIB_OFFLOAD_VENDOR_NAME will always be equal.
+     */
+    GLVND_PROFILE_ATTRIB_OFFLOAD_DEVICE_UUID,
+};
+
+/**
  * An opaque type to hold an application profile.
  */
 typedef struct GLVNDProfileRec GLVNDProfile;
@@ -93,27 +141,29 @@ GLVNDProfile *glvndProfileLoad(const uintptr_t *hints);
 void glvndProfileFree(GLVNDProfile *profile);
 
 /**
- * Returns a string, pointer, or binary attribute for a profile.
+ * Returns an attribute for a profile.
  *
- * For string values, \p valueSizes will return the length of each string,
- * including the nul terminator.
+ * For integer attributes (or anything that's otherwise not dereferencable),
+ * this function will return zero or more values in the \p values parameter.
+ * The \p valueSizes parameter will return zero.
  *
- * For values which are pointer-sized handles but are not dereferenceable,
- * \p valueSizes will return zero.
+ * For string, binary, or other pointer attributes, the \p valueSizes
+ * parameter will return the size of each value. For strings, this size
+ * includes the nul terminator.
  *
  * \param profile The profile structure.
  * \param name The attribute to look up.
  * \param max The maximum number of values to return.
- * \param[out] valueSizes Returns the size of each value in bytes, or NULL to
- *      not return the sizes.
+ * \param[out] valueSizes For pointer attributes, returns the size of each
+ *      value in bytes.
  * \param[out] values Returns the values of the attribute, or NULL to not return
  *      the values.
  *
  * \return The number of values that would be returned, which may be greater
  *      than \p max. If the attribute is not defined, then this returns -1.
  */
-int glvndProfileGetPointerAttribute(GLVNDProfile *profile, int name, int max,
-        size_t *valueSizes, const void **values);
+int glvndProfileGetAttribute(GLVNDProfile *profile, int name, int max,
+        size_t *valueSizes, uintptr_t *values);
 
 #ifdef __cplusplus
 }
