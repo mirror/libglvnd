@@ -109,6 +109,13 @@ enum
      * GLVND_PROFILE_ATTRIB_OFFLOAD_VENDOR_NAME will always be equal.
      */
     GLVND_PROFILE_ATTRIB_OFFLOAD_DEVICE_UUID,
+
+    /**
+     * (Integer) If this is nonzero, then caller should filter out any devices
+     * besides those in the profile, to force the application to choose the
+     * selected device.
+     */
+    GLVND_PROFILE_ATTRIB_FILTER_DEVICES,
 };
 
 /**

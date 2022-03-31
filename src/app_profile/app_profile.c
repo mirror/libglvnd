@@ -43,6 +43,8 @@ struct GLVNDProfileRec
 {
     GLVNDProfileDevice **devices;
     int deviceCount;
+
+    int filterDevices;
 };
 
 PUBLIC void glvndProfileGetVersion(int *major, int *minor)
@@ -156,6 +158,11 @@ PUBLIC GLVNDProfile *glvndProfileLoad(const uintptr_t *hints)
         }
     }
 
+    env = getenv("__GLVND_PROFILE_FILTER_DEVICE");
+    if (env != NULL) {
+        profile->filterDevices = (atoi(env) != 0);
+    }
+
     return profile;
 }
 
@@ -209,6 +216,16 @@ PUBLIC int glvndProfileGetAttribute(GLVNDProfile *profile, int name, int max,
         }
 
         return profile->deviceCount;
+    } else if (name == GLVND_PROFILE_ATTRIB_FILTER_DEVICES) {
+        if (max > 0) {
+            if (values != NULL) {
+                values[0] = (uintptr_t) profile->filterDevices;
+            }
+            if (valueSizes != NULL) {
+                valueSizes[0] = 0;
+            }
+        }
+        return 1;
     } else {
         return -1;
     }
