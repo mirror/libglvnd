@@ -125,15 +125,24 @@ used for GPU offloading. The devices are in order of preference, so if the
 first device isn't available, then the program should fall back to the second,
 and so on.
 
-Each device is identified by driver-defined strings, which are opaque but
-persistent. As long as the hardware doesn't change, the same string should
-continue to identify the same device between processes and across reboots. To
-the extent possible, they should be also persistent across different driver
-versions.
-
 Note that the term "device" in this context is somewhat abstract, but in
 general should correspond to a VkPhysicalDevice in Vulkan or an EGLDeviceEXT in
 EGL.
+
+Each device is identified by a string of the form `vendor_name/device_uuid`.
+The `vendor_name` substring is the name of the vendor library, as you would use
+with the `__GLX_VENDOR_LIBRARY_NAME` environment variable.
+
+The `device_uuid` substring is the UUID for the physical device, in the usual
+8-4-4-4-12 hexadecimal notation. For Vulkan, this is the same value as
+`VkPhysicalDeviceIDProperties::deviceUUID`. For EGL, this is the UUID returned
+by `EGL_DEVICE_UUID_EXT` in the EGL\_EXT\_device\_persistent\_id extension.
+
+The config file does not use the driver UUID, because the config file is
+supposed to stay valid (absent any physical hardware changes), and the driver
+UUID by definition changes with every version of a driver. If two drivers can
+support the same physical device and they both use the same device UUID, then
+the vendor name is used to select one driver or the other.
 
 If a profile doesn't have a device list, or if the device list is empty, then
 GPU offloading will be disabled for the process.
