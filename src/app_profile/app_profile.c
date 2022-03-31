@@ -76,3 +76,8 @@ PUBLIC void glvndProfileFree(GLVNDProfile *profile)
     }
 }
 
+PUBLIC int glvndProfileGetPointerAttribute(GLVNDProfile *profile, int name, int max,
+        size_t *valueSizes, const void **values)
+{
+    return -1;
+}

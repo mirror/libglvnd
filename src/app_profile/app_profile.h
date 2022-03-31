@@ -92,6 +92,29 @@ GLVNDProfile *glvndProfileLoad(const uintptr_t *hints);
  */
 void glvndProfileFree(GLVNDProfile *profile);
 
+/**
+ * Returns a string, pointer, or binary attribute for a profile.
+ *
+ * For string values, \p valueSizes will return the length of each string,
+ * including the nul terminator.
+ *
+ * For values which are pointer-sized handles but are not dereferenceable,
+ * \p valueSizes will return zero.
+ *
+ * \param profile The profile structure.
+ * \param name The attribute to look up.
+ * \param max The maximum number of values to return.
+ * \param[out] valueSizes Returns the size of each value in bytes, or NULL to
+ *      not return the sizes.
+ * \param[out] values Returns the values of the attribute, or NULL to not return
+ *      the values.
+ *
+ * \return The number of values that would be returned, which may be greater
+ *      than \p max. If the attribute is not defined, then this returns -1.
+ */
+int glvndProfileGetPointerAttribute(GLVNDProfile *profile, int name, int max,
+        size_t *valueSizes, const void **values);
+
 #ifdef __cplusplus
 }
 #endif

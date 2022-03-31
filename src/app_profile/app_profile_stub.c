@@ -51,3 +51,8 @@ void glvndProfileFree(GLVNDProfile *profile)
 {
 }
 
+int glvndProfileGetAttribute(GLVNDProfile *profile, int name, int max,
+        size_t *valueSizes, uintptr_t *values)
+{
+    return -1;
+}
