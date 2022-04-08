@@ -35,6 +35,7 @@ struct __EGLvendorInfoRec {
     EGLBoolean supportsPlatformX11;
     EGLBoolean supportsPlatformWayland;
     EGLBoolean supportsDisplayReference;
+    EGLBoolean supportsDisplayAlloc;
 
     struct glvnd_list entry;
 };

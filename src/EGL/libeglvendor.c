@@ -242,6 +242,7 @@ static GLboolean LookupVendorEntrypoints(__EGLvendorInfo *vendor)
     LOADENTRYPOINT(createPlatformPixmapSurface,   "eglCreatePlatformPixmapSurface"   );
     LOADENTRYPOINT(waitSync,                      "eglWaitSync"                      );
     LOADENTRYPOINT(queryDevicesEXT,               "eglQueryDevicesEXT"               );
+    LOADENTRYPOINT(destroyDisplay,                "eglDestroyDisplayEXT"             );
 
     LOADENTRYPOINT(debugMessageControlKHR,        "eglDebugMessageControlKHR"        );
     LOADENTRYPOINT(queryDebugKHR,                 "eglQueryDebugKHR"                 );
@@ -386,6 +387,7 @@ static void CheckVendorExtensionString(__EGLvendorInfo *vendor, const char *str)
     static const char NAME_DEVICE_BASE[] = "EGL_EXT_device_base";
     static const char NAME_DEVICE_ENUM[] = "EGL_EXT_device_enumeration";
     static const char NAME_KHR_DISPLAY_REFERENCE[] = "EGL_KHR_display_reference";
+    static const char NAME_EXT_DISPLAY_ALLOC[] = "EGL_EXT_display_alloc";
     static const char NAME_PLATFORM_DEVICE[] = "EGL_EXT_platform_device";
     static const char NAME_MESA_PLATFORM_GBM[] = "EGL_MESA_platform_gbm";
     static const char NAME_KHR_PLATFORM_GBM[] = "EGL_KHR_platform_gbm";
@@ -436,6 +438,11 @@ static void CheckVendorExtensionString(__EGLvendorInfo *vendor, const char *str)
             vendor->supportsDisplayReference = EGL_TRUE;
         }
     }
+    if (!vendor->supportsDisplayAlloc) {
+        if (IsTokenInString(str, NAME_EXT_DISPLAY_ALLOC, sizeof(NAME_EXT_DISPLAY_ALLOC) - 1, " ")) {
+            vendor->supportsDisplayAlloc = EGL_TRUE;
+        }
+    }
 }
 
 static void CheckVendorExtensions(__EGLvendorInfo *vendor)
@@ -450,6 +457,9 @@ static void CheckVendorExtensions(__EGLvendorInfo *vendor)
 
     if (vendor->staticDispatch.queryDevicesEXT == NULL) {
         vendor->supportsDevice = EGL_FALSE;
+    }
+    if (vendor->staticDispatch.destroyDisplay == NULL) {
+        vendor->supportsDisplayAlloc = EGL_FALSE;
     }
 
     if (!vendor->supportsDevice) {
