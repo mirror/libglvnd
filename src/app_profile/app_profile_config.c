@@ -99,6 +99,10 @@ typedef struct
     char *exe;
     char comm[COMM_LENGTH];
 
+    char *cmdlineBuf;
+    const char **cmdline;
+    size_t cmdlineCount;
+
     char *userConfigDirBuf;
 } ParserState;
 
@@ -251,6 +255,135 @@ static size_t ReadFileInto(const char *filename, char *buf, size_t bufSize)
     return n;
 }
 
+/**
+ * Allocates a buffer big enough to read an entire file. The returned buffer
+ * will have one extra nul character appended to the end.
+ *
+ * \param filename The name of the file to read
+ * \param[out] ret_size Returns the size of the file. This does not include the
+ *      extra nul byte added to the buffer.
+ * \return The buffer, or NULL on failure.
+ */
+static char *ReadFile(const char *filename, size_t *ret_size)
+{
+    FILE *f;
+    static const size_t INITIAL_SIZE = 1024;
+    char *buf = NULL;
+    size_t size = 0;
+    size_t allocSize = INITIAL_SIZE;
+
+    f = fopen(filename, "rb");
+    if (f == NULL) {
+        return NULL;
+    }
+
+    while (1) {
+        size_t n;
+        char *newBuf;
+
+        // Allocate one extra byte for a nul terminator
+        newBuf = realloc(buf, allocSize + 1);
+        if (newBuf == NULL) {
+            free(buf);
+            return NULL;
+        }
+        buf = newBuf;
+
+        n = fread(buf + size, 1, allocSize - size, f);
+        size += n;
+        if (n < allocSize - size) {
+            break;
+        }
+
+        // Double the buffer size and keep reading
+        allocSize *= 2;
+    }
+    buf[size] = '\x00';
+
+    fclose(f);
+
+    if (ret_size != NULL) {
+        *ret_size = size;
+    }
+    return buf;
+}
+
+/**
+ * Splits the contents of /proc/self/cmdline into tokens.
+ *
+ * \param data The contents of /proc/self/cmdline, which must be
+ *      nul-terminated.
+ * \param size The size of the buffer.
+ * \param[out] ret_count Returns the number of tokens.
+ * \return A NULL-terminated array of tokens. The caller must free the array.
+ */
+static const char **SplitCommandLine(const char *data, size_t size, size_t *ret_count)
+{
+    size_t count = 0;
+    const char **cmdline;
+    size_t i;
+
+    // Count up the number of nul characters to find the number of tokens.
+    for (i=0; i<size; i++) {
+        if (data[i] == '\x00') {
+            count++;
+        }
+    }
+
+    cmdline = malloc((count + 1) * sizeof(char *));
+    if (cmdline == NULL) {
+        return NULL;
+    }
+
+    if (count > 0) {
+        count = 0;
+        cmdline[count++] = data;
+        for (i=1; i<size; i++) {
+            if (data[i - 1] == '\x00') {
+                cmdline[count++] = &data[i];
+            }
+        }
+    }
+    cmdline[count] = NULL;
+
+    if (ret_count != NULL) {
+        *ret_count = count;
+    }
+    return cmdline;
+}
+
+static int ReadCommandLine(ParserState *parser)
+{
+    size_t size = 0;
+
+    parser->cmdline = NULL;
+    parser->cmdlineCount = 0;
+
+    parser->cmdlineBuf = ReadFile("/proc/self/cmdline", &size);
+    if (parser->cmdlineBuf == NULL) {
+        return -1;
+    }
+    if (size == 0) {
+        free(parser->cmdlineBuf);
+        parser->cmdlineBuf = NULL;
+        return -1;
+    }
+
+    // Make sure that the string ends with a nul byte. ReadFile will append an
+    // extra nul to the end, so we can just increment size if we need to.
+    if (parser->cmdlineBuf[size - 1] != '\x00') {
+        size++;
+    }
+
+    parser->cmdline = SplitCommandLine(parser->cmdlineBuf, size, &parser->cmdlineCount);
+    if (parser->cmdline == NULL) {
+        free(parser->cmdlineBuf);
+        parser->cmdlineBuf = NULL;
+        return -1;
+    }
+    return 0;
+}
+
 static int InitParserState(ParserState *parser, GLVNDProfile *profile, const uintptr_t *hints)
 {
     const char *env;
@@ -272,6 +405,8 @@ static int InitParserState(ParserState *parser, GLVNDProfile *profile, const uin
             }
         }
     }
+
+    ReadCommandLine(parser);
 
     if (parser->exe == NULL) {
         parser->exe = ResolveSymlink("/proc/self/exe");
@@ -314,6 +449,8 @@ static void FreeParserState(ParserState *parser)
     free(parser->userConfigDirBuf);
     free(parser->configDirs);
     free(parser->exe);
+    free(parser->cmdlineBuf);
+    free(parser->cmdline);
 }
 
 static int ScandirFilter(const struct dirent *ent)
