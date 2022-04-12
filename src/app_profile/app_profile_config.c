@@ -665,6 +665,32 @@ static int MatchStringArray(toml_array_t *array, const char *matchValue, int use
     return 0;
 }
 
+static int CheckProfileMatchCmdline(ParserState *parser, toml_table_t *cmdlineNode)
+{
+    int64_t index = 0;
+    toml_datum_t val;
+    toml_array_t *patterns;
+
+    if (parser->cmdlineCount == 0) {
+        return 0;
+    }
+
+    val = toml_int_in(cmdlineNode, "index");
+    if (val.ok) {
+        index = val.u.i;
+    }
+    if (index < 0 || index >= parser->cmdlineCount) {
+        return 0;
+    }
+
+    patterns = toml_array_in(cmdlineNode, "patterns");
+    if (patterns == NULL) {
+        return 0;
+    }
+
+    return MatchStringArray(patterns, parser->cmdline[index], 1);
+}
+
 /**
  * Checks to see if a profile matches the current process.
  *
@@ -701,6 +727,21 @@ static int CheckProfileMatch(ParserState *parser, toml_table_t *profileNode)
         foundAny = 1;
         if (!MatchStringArray(array, parser->api, 0)) {
             return 0;
+        }
+    }
+
+    array = toml_array_in(matchNode, "cmdline");
+    if (array != NULL) {
+        int i;
+        foundAny = 1;
+        for (i = 0; i < toml_array_nelem(array); i++) {
+            toml_table_t *cmdlineNode = toml_table_at(array, i);
+            if (cmdlineNode == NULL) {
+                return 0;
+            }
+            if (!CheckProfileMatchCmdline(parser, cmdlineNode)) {
+                return 0;
+            }
         }
     }
 

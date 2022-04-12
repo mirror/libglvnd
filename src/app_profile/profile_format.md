@@ -69,6 +69,8 @@ all rules must match.
 The parser currently supports the following rules:
 - [exe](#exe-rule) matches the target of `/proc/self/exe`.
 - [comm](#comm-rule) matches the command name found in `/proc/self/comm`.
+- [cmdline](#cmdline-rule) matches a command-line argument from
+  `/proc/self/cmdline`
 - [api](#api-rule) matches the name of the rendering API in use.
 
 #### exe Rule
@@ -102,6 +104,19 @@ Some examples:
     match.exe = [ "/opt/app/main_program", "/opt/app/other_program" ]
     ```
 
+-   For an application that runs through Wine, /proc/self/exe just points to
+    the Wine binary, but you can match based on the command line:
+
+    ```toml
+    [[profile]]
+    # device or alias settings...
+    [[profile.match.cmdline]]
+    # Match based on the first argument. Wine adjusts its own argv so that the
+    # argv[0] contains the Windows path to the .exe file.
+    index = 0
+    patterns = [ '*\\game.exe' ]
+    ```
+
 #### comm Rule
 
 The `comm` rule works exactly the same way as the `exe` rule above, except that
@@ -109,6 +124,20 @@ it matches the contents of `/proc/self/comm`.
 
 This rule can be useful for programs that run through Wine or an interpreter,
 where /proc/self/exe doesn't point to anything useful.
+
+#### cmdline Rule
+
+The `cmdline` rule matches one or more command-line arguments, as read from
+`/proc/self/cmdline`.
+
+The `cmdline` rule should be an array of tables. Each table can have two
+members:
+- `index` -- An integer which specifies which command-line argument to match.
+  If not given, then it defaults to zero.
+- `patterns` -- An array of glob patterns, as with the `exe` and `comm` rules.
+
+This rule is useful for programs that run through Wine, because Wine will
+adjust /proc/self/cmdline so that the first element is the .exe file.
 
 #### api Rule
 
