@@ -41,6 +41,8 @@ libGlvndAppProfile_la_LDFLAGS = -shared -Wl,-Bsymbolic -version-info 0 $(LINKER_
 libGlvndAppProfile_la_SOURCES = \
 	app_profile.c \
 	app_profile_config.c \
+	toml.c \
+	toml.h \
 	app_profile.h \
 	app_profile_internal.h
 
