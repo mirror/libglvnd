@@ -408,6 +408,21 @@ AS_IF([test "x$HAVE_RTLD_NOLOAD" = "xyes"],
       [AC_DEFINE([HAVE_RTLD_NOLOAD], 1,
       [Define to 1 if the compiler supports RTLD_NOLOAD.])])
 
+AC_MSG_CHECKING([for FNM_CASEFOLD])
+AC_COMPILE_IFELSE([AC_LANG_SOURCE([
+#define _GNU_SOURCE
+#include <fnmatch.h>
+void foo(void)
+{
+    (void) FNM_CASEFOLD;
+}
+])],
+[HAVE_FNM_CASEFOLD=yes],[HAVE_FNM_CASEFOLD=no])
+AC_MSG_RESULT($HAVE_FNM_CASEFOLD)
+AS_IF([test "x$HAVE_FNM_CASEFOLD" = "xyes"],
+      [AC_DEFINE([HAVE_FNM_CASEFOLD], 1,
+      [Define to 1 if the compiler supports FNM_CASEFOLD.])])
+
 AC_MSG_CHECKING([for dirent.d_type])
 AC_COMPILE_IFELSE([AC_LANG_SOURCE([
 #include <dirent.h>

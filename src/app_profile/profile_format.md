@@ -114,6 +114,7 @@ Some examples:
     # Match based on the first argument. Wine adjusts its own argv so that the
     # argv[0] contains the Windows path to the .exe file.
     index = 0
+    ignore_case = true
     patterns = [ '*\\game.exe' ]
     ```
 
@@ -130,10 +131,12 @@ where /proc/self/exe doesn't point to anything useful.
 The `cmdline` rule matches one or more command-line arguments, as read from
 `/proc/self/cmdline`.
 
-The `cmdline` rule should be an array of tables. Each table can have two
-members:
+The `cmdline` rule should be an array of tables. Each table can contain:
 - `index` -- An integer which specifies which command-line argument to match.
   If not given, then it defaults to zero.
+- `ignore_case` -- If this is true, then the pattern is matched
+  case-insensitively. Note that this requires support for the `FNM_CASEFOLD`
+  flag for `fnmatch(3)`.
 - `patterns` -- An array of glob patterns, as with the `exe` and `comm` rules.
 
 This rule is useful for programs that run through Wine, because Wine will

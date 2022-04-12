@@ -23,6 +23,8 @@
  * MATERIALS OR THE USE OR OTHER DEALINGS IN THE MATERIALS.
  */
 
+#define _GNU_SOURCE
+
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -624,9 +626,10 @@ static ParseFileResult ParseConfigAlias(ParserState *parser, const char *path, t
  * \param array The array to match.
  * \param matchValue The value to match to the profile.
  * \param useFnmatch If non-zero, then use fnmatch instead of strcmp.
+ * \param matchFlags The flags to pass to fnmatch.
  * \return Nonzero if the string matches, zero if it does not.
  */
-static int MatchStringArray(toml_array_t *array, const char *matchValue, int useFnmatch)
+static int MatchStringArray(toml_array_t *array, const char *matchValue, int useFnmatch, int matchFlags)
 {
     int i;
 
@@ -651,7 +654,7 @@ static int MatchStringArray(toml_array_t *array, const char *matchValue, int use
         }
 
         if (useFnmatch) {
-            result = (fnmatch(val.u.s, matchValue, 0) == 0);
+            result = (fnmatch(val.u.s, matchValue, matchFlags) == 0);
         } else {
             result = (strcmp(val.u.s, matchValue) == 0);
         }
@@ -670,6 +673,7 @@ static int CheckProfileMatchCmdline(ParserState *parser, toml_table_t *cmdlineNo
     int64_t index = 0;
     toml_datum_t val;
     toml_array_t *patterns;
+    int flags = 0;
 
     if (parser->cmdlineCount == 0) {
         return 0;
@@ -683,12 +687,21 @@ static int CheckProfileMatchCmdline(ParserState *parser, toml_table_t *cmdlineNo
         return 0;
     }
 
+#if HAVE_FNM_CASEFOLD
+    val = toml_bool_in(cmdlineNode, "ignore_case");
+    if (val.ok) {
+        if (val.u.b) {
+            flags |= FNM_CASEFOLD;
+        }
+    }
+#endif // HAVE_FNM_CASEFOLD
+
     patterns = toml_array_in(cmdlineNode, "patterns");
     if (patterns == NULL) {
         return 0;
     }
 
-    return MatchStringArray(patterns, parser->cmdline[index], 1);
+    return MatchStringArray(patterns, parser->cmdline[index], 1, flags);
 }
 
 /**
@@ -709,7 +722,7 @@ static int CheckProfileMatch(ParserState *parser, toml_table_t *profileNode)
     array = toml_array_in(matchNode, "exe");
     if (array != NULL) {
         foundAny = 1;
-        if (!MatchStringArray(array, parser->exe, 1)) {
+        if (!MatchStringArray(array, parser->exe, 1, 0)) {
             return 0;
         }
     }
@@ -717,7 +730,7 @@ static int CheckProfileMatch(ParserState *parser, toml_table_t *profileNode)
     array = toml_array_in(matchNode, "comm");
     if (array != NULL) {
         foundAny = 1;
-        if (!MatchStringArray(array, parser->comm, 1)) {
+        if (!MatchStringArray(array, parser->comm, 1, 0)) {
             return 0;
         }
     }
@@ -725,7 +738,7 @@ static int CheckProfileMatch(ParserState *parser, toml_table_t *profileNode)
     array = toml_array_in(matchNode, "api");
     if (array != NULL) {
         foundAny = 1;
-        if (!MatchStringArray(array, parser->api, 0)) {
+        if (!MatchStringArray(array, parser->api, 0, 0)) {
             return 0;
         }
     }
