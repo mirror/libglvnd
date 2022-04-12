@@ -342,8 +342,7 @@ static toml_table_t *ReadTOML(ParserState *parser, const char *path)
 {
     FILE *f;
     toml_table_t *root;
-    const char *raw;
-    char *version = NULL;
+    toml_datum_t data;
     int major, minor, n;
 
     f = fopen(path, "r");
@@ -360,14 +359,14 @@ static toml_table_t *ReadTOML(ParserState *parser, const char *path)
     // Check the version number in the config file. The major version number
     // must match, and the minor version can be the current or any previous
     // version.
-    raw = toml_raw_in(root, "version");
-    if (raw == NULL || toml_rtos(raw, &version) != 0) {
+    data = toml_string_in(root, "version");
+    if (!data.ok) {
         // The version number is missing or the wrong type.
         toml_free(root);
         return NULL;
     }
-    n = sscanf(version, "%d.%d", &major, &minor);
-    free(version);
+    n = sscanf(data.u.s, "%d.%d", &major, &minor);
+    free(data.u.s);
     if (n != 2 || major != PROFILE_FORMAT_VERSION_MAJOR
             || minor > PROFILE_FORMAT_VERSION_MINOR) {
         toml_free(root);
@@ -439,17 +438,15 @@ static int ParseDeviceArray(ParserState *parser, toml_array_t *array)
     if (toml_array_kind(array) == 'v' && toml_array_type(array) == 's') {
         int i;
         for (i=0; i<toml_array_nelem(array); i++) {
-            const char *raw = toml_raw_at(array, i);
-            char *val;
-            if (toml_rtos(raw, &val) != 0) {
+            toml_datum_t val = toml_string_at(array, i);
+            if (!val.ok) {
                 return -1;
             }
-
-            if (AddDeviceID(parser->profile, val) != 0) {
-                free(val);
+            if (AddDeviceID(parser->profile, val.u.s) != 0) {
+                free(val.u.s);
                 return -1;
             }
-            free(val);
+            free(val.u.s);
         }
     }
     return 0;
@@ -509,20 +506,19 @@ static int MatchStringArray(toml_array_t *array, const char *matchValue, int use
     }
 
     for (i = 0; i < toml_array_nelem(array); i++) {
-        const char *raw = toml_raw_at(array, i);
-        char *val;
+        toml_datum_t val = toml_string_at(array, i);
         int result = 0;
 
-        if (toml_rtos(raw, &val) != 0) {
+        if (!val.ok) {
             return 0;
         }
 
         if (useFnmatch) {
-            result = (fnmatch(val, matchValue, 0) == 0);
+            result = (fnmatch(val.u.s, matchValue, 0) == 0);
         } else {
-            result = (strcmp(val, matchValue) == 0);
+            result = (strcmp(val.u.s, matchValue) == 0);
         }
-        free(val);
+        free(val.u.s);
 
         if (result != 0) {
             return 1;
@@ -586,8 +582,7 @@ static int CheckProfileMatch(ParserState *parser, toml_table_t *profileNode)
 static int GetProfileData(ParserState *parser, toml_table_t *profileNode)
 {
     toml_array_t *array;
-    const char *raw;
-    int ival;
+    toml_datum_t val;
 
     array = toml_array_in(profileNode, "devices");
     if (array != NULL) {
@@ -596,20 +591,19 @@ static int GetProfileData(ParserState *parser, toml_table_t *profileNode)
         }
     } else {
         // See if the profile defines an alias.
-        char *value;
-        raw = toml_raw_in(profileNode, "alias");
-        if (raw != NULL && toml_rtos(raw, &value) == 0) {
-            if (ScanConfigFiles(parser, ParseConfigAlias, value) != 0) {
-                free(value);
+        val = toml_string_in(profileNode, "alias");
+        if (val.ok) {
+            if (ScanConfigFiles(parser, ParseConfigAlias, val.u.s) != 0) {
+                free(val.u.s);
                 return -1;
             }
-            free(value);
+            free(val.u.s);
         }
     }
 
-    raw = toml_raw_in(profileNode, "filter_devices");
-    if (raw != NULL && toml_rtob(raw, &ival) == 0) {
-        parser->profile->filterDevices = ival;
+    val = toml_bool_in(profileNode, "filter_devices");
+    if (val.ok) {
+        parser->profile->filterDevices = (val.u.b != 0);
     }
 
     return 0;
