@@ -184,8 +184,8 @@ EGLint eglLabelObjectKHR(
         }
         return EGL_SUCCESS;
     } else {
-        __EGLdisplayInfo *dpyInfo = __eglLookupDisplay(display);
-        if (dpyInfo == NULL) {
+        __EGLvendorInfo *vendor = __eglGetVendorFromDisplay(display);
+        if (vendor == NULL) {
             __eglReportError(EGL_BAD_DISPLAY, "eglLabelObjectKHR", NULL,
                     "Invalid display %p", display);
             return EGL_BAD_DISPLAY;
@@ -199,9 +199,9 @@ EGLint eglLabelObjectKHR(
             }
         }
 
-        if (dpyInfo->vendor->staticDispatch.labelObjectKHR != NULL) {
-            __eglSetLastVendor(dpyInfo->vendor);
-            return dpyInfo->vendor->staticDispatch.labelObjectKHR(display, objectType, object, label);
+        if (vendor->staticDispatch.labelObjectKHR != NULL) {
+            __eglSetLastVendor(vendor);
+            return vendor->staticDispatch.labelObjectKHR(display, objectType, object, label);
         } else {
             __eglReportError(EGL_BAD_PARAMETER, "eglLabelObjectKHR", NULL,
                     "eglLabelObjectKHR is not supported by vendor library. Object label may not be reported correctly.");

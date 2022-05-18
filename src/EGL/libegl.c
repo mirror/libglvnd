@@ -941,14 +941,14 @@ PUBLIC const char *EGLAPIENTRY eglQueryString(EGLDisplay dpy, EGLint name)
             return NULL;
         }
     } else {
-        __EGLdisplayInfo *dpyInfo = __eglLookupDisplay(dpy);
-        if (dpyInfo == NULL) {
+        __EGLvendorInfo *vendor = __eglGetVendorFromDisplay(dpy);
+        if (vendor == NULL) {
             __eglReportError(EGL_BAD_DISPLAY, "eglQueryString", NULL,
                     "Invalid display %p", dpy);
             return NULL;
         }
-        __eglSetLastVendor(dpyInfo->vendor);
-        return dpyInfo->vendor->staticDispatch.queryString(dpy, name);
+        __eglSetLastVendor(vendor);
+        return vendor->staticDispatch.queryString(dpy, name);
     }
 }
 
