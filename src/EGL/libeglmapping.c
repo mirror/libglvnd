@@ -50,8 +50,8 @@ static DEFINE_INITIALIZED_LKDHASH(__EGLdeviceInfo, __eglDeviceHash);
 
 /****************************************************************************/
 
-static __EGLdisplayInfo *__eglDisplayInfoHash = NULL;
-static glvnd_rwlock_t __eglDisplayInfoHashLock = GLVND_RWLOCK_INITIALIZER;
+__EGLdisplayInfo *__eglDisplayInfoHash = NULL;
+glvnd_rwlock_t __eglDisplayInfoHashLock = GLVND_RWLOCK_INITIALIZER;
 
 __eglMustCastToProperFunctionPointerType __eglGetEGLDispatchAddress(const char *procName)
 {
@@ -136,29 +136,6 @@ __EGLvendorInfo *__eglGetVendorFromDisplay(EGLDisplay dpy)
     }
 }
 
-/**
- * Allocates and initializes a __EGLdisplayInfo structure.
- *
- * The caller is responsible for adding the structure to the hashtable.
- *
- * \param dpy The display connection.
- * \return A newly-allocated __EGLdisplayInfo structure, or NULL on error.
- */
-static __EGLdisplayInfo *InitDisplayInfoEntry(EGLDisplay dpy, __EGLvendorInfo *vendor)
-{
-    __EGLdisplayInfo *pEntry;
-
-    pEntry = calloc(1, sizeof(*pEntry));
-    if (pEntry == NULL) {
-        return NULL;
-    }
-
-    pEntry->dpy = dpy;
-    pEntry->vendor = vendor;
-
-    return pEntry;
-}
-
 __EGLdisplayInfo *__eglLookupDisplay(EGLDisplay dpy)
 {
     __EGLdisplayInfo *pEntry = NULL;
@@ -178,29 +155,22 @@ __EGLdisplayInfo *__eglLookupDisplay(EGLDisplay dpy)
     }
 }
 
-__EGLdisplayInfo *__eglAddDisplay(EGLDisplay dpy, __EGLvendorInfo *vendor)
+__EGLdisplayInfo *__eglAllocDisplayInfo(void)
 {
-    __EGLdisplayInfo *pEntry = NULL;
-
-    if (dpy == EGL_NO_DISPLAY) {
+    __EGLdisplayInfo *dpyInfo = calloc(1, sizeof(*dpyInfo));
+    if (dpyInfo == NULL) {
         return NULL;
     }
 
-    __glvndPthreadFuncs.rwlock_wrlock(&__eglDisplayInfoHashLock);
-    HASH_FIND_PTR(__eglDisplayInfoHash, &dpy, pEntry);
-    if (pEntry == NULL) {
-        pEntry = InitDisplayInfoEntry(dpy, vendor);
-        if (pEntry != NULL) {
-            HASH_ADD_PTR(__eglDisplayInfoHash, dpy, pEntry);
-        }
-    }
+    // This is where we'd initialize any other members that need it.
 
-    __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
-    if (pEntry != NULL && pEntry->vendor == vendor) {
-        return pEntry;
-    } else {
-        return NULL;
-    }
+    return dpyInfo;
+}
+
+void __eglFreeDisplayInfo(__EGLdisplayInfo *dpyInfo)
+{
+    // Nothing else to free yet, so just free the struct itself.
+    free(dpyInfo);
 }
 
 void __eglMappingInit(void)
@@ -236,7 +206,7 @@ void __eglMappingTeardown(EGLBoolean doReset)
         while (__eglDisplayInfoHash != NULL) {
             __EGLdisplayInfo *dpyInfo = __eglDisplayInfoHash;
             HASH_DEL(__eglDisplayInfoHash, dpyInfo);
-            free(dpyInfo);
+            __eglFreeDisplayInfo(dpyInfo);
         }
         __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
 

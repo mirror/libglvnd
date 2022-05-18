@@ -267,6 +267,51 @@ static EGLenum GuessPlatformType(EGLNativeDisplayType display_id)
     return EGL_NONE;
 };
 
+/**
+ * Adds a display to the hashtable.
+ *
+ * This will also check to make sure that the new EGLDisplay doesn't conflict
+ * with an existing one.
+ */
+static EGLBoolean AddDisplay(__EGLdisplayInfo *dpyInfo,
+        EGLDisplay dpy, __EGLvendorInfo *vendor,
+        const char *funcName)
+{
+    __EGLdisplayInfo *found = NULL;
+
+    assert(dpyInfo != NULL);
+    assert(vendor != NULL);
+
+    __glvndPthreadFuncs.rwlock_wrlock(&__eglDisplayInfoHashLock);
+
+    HASH_FIND_PTR(__eglDisplayInfoHash, &dpy, found);
+    if (found != NULL) {
+        // This EGLDisplay is already in the hashtable. Make sure it actually
+        // matches the new call. Right now, we only check to make sure that it
+        // came from the same vendor.
+        EGLBoolean matches = EGL_TRUE;
+
+        if (found->vendor != vendor) {
+            __eglReportError(EGL_BAD_ALLOC, funcName, __eglGetThreadLabel(),
+                    "Driver error: Two drivers returned the same EGLDisplay handle");
+            matches = EGL_FALSE;
+        }
+
+        __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+
+        __eglFreeDisplayInfo(dpyInfo);
+        return matches;
+    }
+
+    // Fill in the EGLDisplay and vendor, and then add it to the table.
+    dpyInfo->dpy = dpy;
+    dpyInfo->vendor = vendor;
+    HASH_ADD_PTR(__eglDisplayInfoHash, dpy, dpyInfo);
+
+    __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+    return EGL_TRUE;
+}
+
 static EGLDisplay GetPlatformDisplayCommon(EGLenum platform,
         void *native_display, const EGLAttrib *attrib_list,
         const char *funcName)
@@ -275,6 +320,8 @@ static EGLDisplay GetPlatformDisplayCommon(EGLenum platform,
     EGLint errorCode = EGL_SUCCESS;
     EGLBoolean anyVendorSuccess = EGL_FALSE;
     struct glvnd_list *vendorList;
+    EGLDisplay result = EGL_NO_DISPLAY;
+    __EGLvendorInfo *vendor = NULL;
 
     vendorList = __eglLoadVendors();
     if (glvnd_list_is_empty(vendorList)) {
@@ -284,28 +331,33 @@ static EGLDisplay GetPlatformDisplayCommon(EGLenum platform,
         return EGL_NO_DISPLAY;
     }
 
+    // Allocate the __EGLdisplayInfo up front. We may not actually need it
+    // (since we might end up returning an existing EGLDisplay), but if the
+    // vendors' calls fail, then it's easy to clean up the __EGLdisplayInfo.
+    // If the vendor succeeds, but __eglAllocDisplayInfo fails, then we can't
+    // clean up the EGLDisplay.
+    dpyInfo = __eglAllocDisplayInfo();
+    if (dpyInfo == NULL) {
+        __eglReportError(EGL_BAD_ALLOC, funcName, __eglGetThreadLabel(),
+                "Out of memory");
+        return EGL_NO_DISPLAY;
+    }
+
     if (platform == EGL_PLATFORM_DEVICE_EXT
             && native_display != (void *) EGL_DEFAULT_DISPLAY) {
         EGLDeviceEXT dev = (EGLDeviceEXT) native_display;
-        EGLDisplay dpy;
 
-        __EGLvendorInfo *vendor = __eglGetVendorFromDevice(dev);
+        vendor = __eglGetVendorFromDevice(dev);
         if (vendor == NULL) {
             __eglReportError(EGL_BAD_PARAMETER, funcName, __eglGetThreadLabel(),
                     "Invalid EGLDevice handle %p", dev);
-            return EGL_NO_DISPLAY;
+            goto done;
         }
 
-        dpy = vendor->eglvc.getPlatformDisplay(platform, native_display, attrib_list);
-        if (dpy == EGL_NO_DISPLAY) {
-            return EGL_NO_DISPLAY;
-        }
-
-        dpyInfo = __eglAddDisplay(dpy, vendor);
-        if (dpyInfo == NULL) {
-            __eglReportCritical(EGL_BAD_ALLOC, funcName, __eglGetThreadLabel(),
-                    "Can't allocate display");
-            return EGL_NO_DISPLAY;
+        __eglSetLastVendor(vendor);
+        result = vendor->eglvc.getPlatformDisplay(platform, native_display, attrib_list);
+        if (result == EGL_NO_DISPLAY) {
+            goto done;
         }
     }
 
@@ -318,12 +370,10 @@ static EGLDisplay GetPlatformDisplayCommon(EGLenum platform,
     // one vendor library to report an error only for another vendor to
     // succeed. Maybe just require vendors to only use WARN or INFO level
     // messages, and then report an error later on based on the error code?
-    if (dpyInfo == NULL) {
-        __EGLvendorInfo *vendor;
+    if (result == EGL_NO_DISPLAY) {
         glvnd_list_for_each_entry(vendor, vendorList, entry) {
-            EGLDisplay dpy = vendor->eglvc.getPlatformDisplay(platform, native_display, attrib_list);
-            if (dpy != EGL_NO_DISPLAY) {
-                dpyInfo = __eglAddDisplay(dpy, vendor);
+            result = vendor->eglvc.getPlatformDisplay(platform, native_display, attrib_list);
+            if (result != EGL_NO_DISPLAY) {
                 break;
             } else {
                 EGLint vendorError = vendor->staticDispatch.getError();
@@ -335,25 +385,37 @@ static EGLDisplay GetPlatformDisplayCommon(EGLenum platform,
             }
         }
     }
-    if (dpyInfo != NULL) {
-        // We got a valid EGLDisplay, so the function succeeded.
-        __eglSetError(EGL_SUCCESS);
-        return dpyInfo->dpy;
+
+done:
+    if (result != EGL_NO_DISPLAY) {
+        // We got an EGLDisplay, so add it to the hashtable.
+        if (AddDisplay(dpyInfo, result, vendor, funcName)) {
+            __eglSetError(EGL_SUCCESS);
+        } else {
+            // The EGLDisplay handle is already in the hashtable, and something
+            // doesn't match about it. AddDisplay will already have reported an
+            // error.
+            result = EGL_NO_DISPLAY;
+        }
     } else {
+        __eglFreeDisplayInfo(dpyInfo);
+
         if (anyVendorSuccess) {
             // We didn't get an EGLDisplay, but at least one vendor library
             // returned an error code of EGL_SUCCESS. Assume that the
             // parameters are valid, and that the display was unavailable for
             // some other reason.
             __eglSetError(EGL_SUCCESS);
-        } else {
-            // Every vendor library returned an error code, so return one of
-            // them to the application.
+        } else if (errorCode != EGL_SUCCESS) {
+            // Every vendor library returned an error code and we haven't
+            // already reported an error, so return one of them to the
+            // application.
             __eglReportError(errorCode, funcName, __eglGetThreadLabel(),
                     "Could not create EGLDisplay");
         }
-        return EGL_NO_DISPLAY;
     }
+
+    return result;
 }
 
 PUBLIC EGLDisplay EGLAPIENTRY eglGetDisplay(EGLNativeDisplayType display_id)

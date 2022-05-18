@@ -46,6 +46,16 @@ typedef struct __EGLdisplayInfoRec {
     UT_hash_handle hh;
 } __EGLdisplayInfo;
 
+/**
+ * A hashtable that maps EGLDisplay handles to __EGLdisplayInfo structs.
+ */
+extern __EGLdisplayInfo *__eglDisplayInfoHash;
+
+/**
+ * A lock to protect access to __eglDisplayInfoHash.
+ */
+extern glvnd_rwlock_t __eglDisplayInfoHashLock;
+
 void __eglThreadInitialize(void);
 
 /*!
@@ -66,15 +76,16 @@ void __eglMappingTeardown(EGLBoolean doReset);
 __EGLdisplayInfo *__eglLookupDisplay(EGLDisplay dpy);
 
 /*!
- * Adds an EGLDisplay to the display hashtable.
+ * Allocates and initializes a __EGLdisplayInfo struct.
  *
- * If \p dpy is not already in the table, then this will create a new
- * __EGLdisplayInfo struct for it and add it to the table.
- *
- * If \p dpy is already in the table, then it will return the existing
- * __EGLdisplayInfo struct for it.
+ * The caller must fill in the EGLDisplay handle and the vendor.
  */
-__EGLdisplayInfo *__eglAddDisplay(EGLDisplay dpy, __EGLvendorInfo *vendor);
+__EGLdisplayInfo *__eglAllocDisplayInfo(void);
+
+/*!
+ * Frees a __EGLdisplayInfo struct.
+ */
+void __eglFreeDisplayInfo(__EGLdisplayInfo *dpyInfo);
 
 __EGLvendorInfo *__eglGetVendorFromDisplay(EGLDisplay dpy);
 
