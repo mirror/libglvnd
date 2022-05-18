@@ -50,7 +50,8 @@ static DEFINE_INITIALIZED_LKDHASH(__EGLdeviceInfo, __eglDeviceHash);
 
 /****************************************************************************/
 
-static DEFINE_INITIALIZED_LKDHASH(__EGLdisplayInfo, __eglDisplayInfoHash);
+static __EGLdisplayInfo *__eglDisplayInfoHash = NULL;
+static glvnd_rwlock_t __eglDisplayInfoHashLock = GLVND_RWLOCK_INITIALIZER;
 
 __eglMustCastToProperFunctionPointerType __eglGetEGLDispatchAddress(const char *procName)
 {
@@ -166,9 +167,9 @@ __EGLdisplayInfo *__eglLookupDisplay(EGLDisplay dpy)
         return NULL;
     }
 
-    LKDHASH_RDLOCK(__eglDisplayInfoHash);
-    HASH_FIND_PTR(_LH(__eglDisplayInfoHash), &dpy, pEntry);
-    LKDHASH_UNLOCK(__eglDisplayInfoHash);
+    __glvndPthreadFuncs.rwlock_rdlock(&__eglDisplayInfoHashLock);
+    HASH_FIND_PTR(__eglDisplayInfoHash, &dpy, pEntry);
+    __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
 
     if (pEntry != NULL) {
         return pEntry;
@@ -185,16 +186,16 @@ __EGLdisplayInfo *__eglAddDisplay(EGLDisplay dpy, __EGLvendorInfo *vendor)
         return NULL;
     }
 
-    LKDHASH_WRLOCK(__eglDisplayInfoHash);
-    HASH_FIND_PTR(_LH(__eglDisplayInfoHash), &dpy, pEntry);
+    __glvndPthreadFuncs.rwlock_wrlock(&__eglDisplayInfoHashLock);
+    HASH_FIND_PTR(__eglDisplayInfoHash, &dpy, pEntry);
     if (pEntry == NULL) {
         pEntry = InitDisplayInfoEntry(dpy, vendor);
         if (pEntry != NULL) {
-            HASH_ADD_PTR(_LH(__eglDisplayInfoHash), dpy, pEntry);
+            HASH_ADD_PTR(__eglDisplayInfoHash, dpy, pEntry);
         }
     }
 
-    LKDHASH_UNLOCK(__eglDisplayInfoHash);
+    __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
     if (pEntry != NULL && pEntry->vendor == vendor) {
         return pEntry;
     } else {
@@ -229,11 +230,15 @@ void __eglMappingTeardown(EGLBoolean doReset)
          * reset the corresponding locks.
          */
         __glvndPthreadFuncs.mutex_init(&dispatchIndexMutex, NULL);
-        __glvndPthreadFuncs.rwlock_init(&__eglDisplayInfoHash.lock, NULL);
     } else {
         /* Tear down all hashtables used in this file */
-        LKDHASH_TEARDOWN(__EGLdisplayInfo,
-                         __eglDisplayInfoHash, NULL, NULL, EGL_FALSE);
+        __glvndPthreadFuncs.rwlock_wrlock(&__eglDisplayInfoHashLock);
+        while (__eglDisplayInfoHash != NULL) {
+            __EGLdisplayInfo *dpyInfo = __eglDisplayInfoHash;
+            HASH_DEL(__eglDisplayInfoHash, dpyInfo);
+            free(dpyInfo);
+        }
+        __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
 
         LKDHASH_TEARDOWN(__EGLdeviceInfo,
                          __eglDeviceHash, NULL, NULL, EGL_FALSE);
