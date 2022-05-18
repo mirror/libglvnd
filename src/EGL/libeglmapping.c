@@ -207,22 +207,6 @@ __EGLdisplayInfo *__eglAddDisplay(EGLDisplay dpy, __EGLvendorInfo *vendor)
     }
 }
 
-void __eglFreeDisplay(EGLDisplay dpy)
-{
-    __EGLdisplayInfoHash *pEntry = NULL;
-
-    LKDHASH_WRLOCK(__eglDisplayInfoHash);
-    HASH_FIND_PTR(_LH(__eglDisplayInfoHash), &dpy, pEntry);
-    if (pEntry != NULL) {
-        HASH_DEL(_LH(__eglDisplayInfoHash), pEntry);
-    }
-    LKDHASH_UNLOCK(__eglDisplayInfoHash);
-
-    if (pEntry != NULL) {
-        free(pEntry);
-    }
-}
-
 void __eglMappingInit(void)
 {
     int i;

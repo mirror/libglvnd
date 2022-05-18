@@ -74,11 +74,6 @@ __EGLdisplayInfo *__eglLookupDisplay(EGLDisplay dpy);
  */
 __EGLdisplayInfo *__eglAddDisplay(EGLDisplay dpy, __EGLvendorInfo *vendor);
 
-/*!
- * Frees the __EGLdisplayInfo structure for a display, if one exists.
- */
-void __eglFreeDisplay(EGLDisplay dpy);
-
 __EGLvendorInfo *__eglGetVendorFromDisplay(EGLDisplay dpy);
 
 /*!
