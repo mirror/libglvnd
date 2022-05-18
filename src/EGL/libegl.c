@@ -547,8 +547,8 @@ static EGLBoolean InternalLoseCurrent(void)
         return EGL_TRUE;
     }
 
-    __eglSetLastVendor(apiState->currentVendor);
-    ret = apiState->currentVendor->staticDispatch.makeCurrent(
+    __eglSetLastVendor(apiState->currentDisplay->vendor);
+    ret = apiState->currentDisplay->vendor->staticDispatch.makeCurrent(
             apiState->currentDisplay->dpy,
             EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     if (!ret) {
@@ -580,8 +580,6 @@ static EGLBoolean InternalMakeCurrentVendor(
         __EGLvendorInfo *vendor)
 {
     EGLBoolean ret;
-
-    assert(apiState->currentVendor == vendor);
 
     __eglSetLastVendor(dpy->vendor);
     ret = dpy->vendor->staticDispatch.makeCurrent(dpy->dpy, draw, read, context);
@@ -628,7 +626,6 @@ static EGLBoolean InternalMakeCurrentDispatch(
     );
 
     if (ret) {
-        apiState->currentVendor = vendor;
         ret = InternalMakeCurrentVendor(dpy, draw, read, context,
                 apiState, vendor);
         if (!ret) {
@@ -683,7 +680,7 @@ PUBLIC EGLBoolean EGLAPIENTRY eglMakeCurrent(EGLDisplay dpy,
         }
 
         apiState = (__EGLdispatchThreadState *) glas;
-        oldVendor = apiState->currentVendor;
+        oldVendor = apiState->currentDisplay->vendor;
         oldDpy = apiState->currentDisplay;
         oldDraw = apiState->currentDraw;
         oldRead = apiState->currentRead;
@@ -793,7 +790,7 @@ PUBLIC EGLBoolean EGLAPIENTRY eglReleaseThread(void)
         __EGLvendorInfo *vendor;
 
         if (apiState != NULL) {
-            currentVendor = apiState->currentVendor;
+            currentVendor = apiState->currentDisplay->vendor;
             if (!currentVendor->staticDispatch.releaseThread()) {
                 threadState->lastVendor = currentVendor;
                 return EGL_FALSE;

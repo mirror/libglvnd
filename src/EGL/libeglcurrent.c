@@ -33,8 +33,8 @@ EGLenum __eglQueryAPI(void)
 __EGLvendorInfo *__eglGetCurrentVendor(void)
 {
     __EGLdispatchThreadState *state = __eglGetCurrentAPIState();
-    if (state != NULL) {
-        return state->currentVendor;
+    if (state != NULL && state->currentDisplay != NULL) {
+        return state->currentDisplay->vendor;
     } else {
         return NULL;
     }
@@ -174,7 +174,6 @@ __EGLdispatchThreadState *__eglCreateAPIState(void)
     apiState->currentDraw = EGL_NO_SURFACE;
     apiState->currentRead = EGL_NO_SURFACE;
     apiState->currentContext = EGL_NO_CONTEXT;
-    apiState->currentVendor = NULL;
 
     __glvndPthreadFuncs.mutex_lock(&currentStateListMutex);
     glvnd_list_add(&apiState->entry, &currentAPIStateList);
