@@ -792,15 +792,6 @@ PUBLIC EGLBoolean EGLAPIENTRY eglMakeCurrent(EGLDisplay dpy,
 
     __eglEntrypointCommon();
 
-    // According to the EGL spec, the display handle must be valid, even if
-    // the context is NULL.
-    newDpy = __eglLookupDisplay(dpy);
-    if (newDpy == NULL) {
-        __eglReportError(EGL_BAD_DISPLAY, "eglMakeCurrent", NULL,
-                "Invalid display %p", dpy);
-        return EGL_FALSE;
-    }
-
     if (context == EGL_NO_CONTEXT && (draw != EGL_NO_SURFACE || read != EGL_NO_SURFACE)) {
         __eglReportError(EGL_BAD_MATCH, "eglMakeCurrent", NULL,
                 "Got an EGLSurface but no EGLContext");
@@ -847,6 +838,18 @@ PUBLIC EGLBoolean EGLAPIENTRY eglMakeCurrent(EGLDisplay dpy,
         oldDpy = NULL;
         oldDraw = oldRead = EGL_NO_SURFACE;
         oldContext = EGL_NO_CONTEXT;
+    }
+
+    __glvndPthreadFuncs.rwlock_wrlock(&__eglDisplayInfoHashLock);
+
+    // According to the EGL spec, the display handle must be valid, even if
+    // the context is NULL.
+    HASH_FIND_PTR(__eglDisplayInfoHash, &dpy, newDpy);
+    if (newDpy == NULL) {
+        __eglReportError(EGL_BAD_DISPLAY, "eglMakeCurrent", NULL,
+                "Invalid display %p", dpy);
+        __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+        return EGL_FALSE;
     }
 
     if (context != EGL_NO_CONTEXT) {
@@ -916,6 +919,16 @@ PUBLIC EGLBoolean EGLAPIENTRY eglMakeCurrent(EGLDisplay dpy,
         }
     }
 
+    // Update the current counts for the old and new displays
+    apiState = __eglGetCurrentAPIState();
+    if (apiState != NULL && apiState->currentDisplay != NULL) {
+        apiState->currentDisplay->currentCount++;
+    }
+    if (oldDpy != NULL) {
+        oldDpy->currentCount--;
+    }
+
+    __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
     return ret;
 }
 
@@ -936,6 +949,13 @@ PUBLIC EGLBoolean EGLAPIENTRY eglReleaseThread(void)
             }
 
             __glDispatchLoseCurrent();
+
+            if (apiState->currentDisplay != NULL) {
+                __glvndPthreadFuncs.rwlock_wrlock(&__eglDisplayInfoHashLock);
+                apiState->currentDisplay->currentCount--;
+                __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+            }
+
             __eglDestroyAPIState(apiState);
         }
 

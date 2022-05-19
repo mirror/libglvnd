@@ -195,7 +195,14 @@ void __eglDestroyAPIState(__EGLdispatchThreadState *apiState)
 
 void OnDispatchThreadDestroyed(__GLdispatchThreadState *state)
 {
-    __EGLdispatchThreadState *eglState = (__EGLdispatchThreadState *) state;
-    __eglDestroyAPIState(eglState);
+    if (state != NULL) {
+        __EGLdispatchThreadState *apiState = (__EGLdispatchThreadState *) state;
+        if (apiState->currentDisplay != NULL) {
+            __glvndPthreadFuncs.rwlock_wrlock(&__eglDisplayInfoHashLock);
+            apiState->currentDisplay->currentCount--;
+            __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+        }
+        __eglDestroyAPIState(apiState);
+    }
 }
 

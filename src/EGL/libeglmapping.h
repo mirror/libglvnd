@@ -44,6 +44,13 @@ typedef struct __EGLdisplayInfoRec {
     __EGLvendorInfo *vendor;
 
     /**
+     * The number of threads that have this as the current display.
+     *
+     * Take the __eglDisplayInfoHashLock before touching this value.
+     */
+    unsigned int currentCount;
+
+    /**
      * The number of times this display has been initialized.
      *
      * If \c trackReferences is EGL_FALSE, then this value is capped at 1.
