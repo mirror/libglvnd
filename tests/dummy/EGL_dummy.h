@@ -115,12 +115,17 @@ typedef struct DummyEGLContextRec {
 
 typedef struct DummyEGLDisplayRec {
     const char *vendorName;
+    int initializeCount;
+    int terminateCount;
 
     // Everything after this is used internally by EGL_dummy.c.
     EGLenum platform;
     void *native_display;
     EGLLabelKHR label;
     EGLDeviceEXT device;
+
+    EGLBoolean trackReferences;
+
     struct glvnd_list entry;
 } DummyEGLDisplay;
 
