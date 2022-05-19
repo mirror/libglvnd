@@ -246,5 +246,17 @@ if get_option('egl')
     env : env_egl,
     suite : ['egl'],
   )
+
+  test(
+    'egldisplayreference',
+    executable(
+      'egldisplayreference',
+      ['testegldisplayreference.c'],
+      include_directories : [inc_include],
+      link_with : [libEGL],
+    ),
+    env : env_egl,
+    suite : ['egl'],
+  )
 endif
 
