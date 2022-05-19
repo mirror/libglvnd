@@ -128,31 +128,19 @@ __eglMustCastToProperFunctionPointerType __eglFetchDispatchEntry(
 
 __EGLvendorInfo *__eglGetVendorFromDisplay(EGLDisplay dpy)
 {
-    __EGLdisplayInfo *dpyInfo = __eglLookupDisplay(dpy);
-    if (dpyInfo != NULL) {
-        return dpyInfo->vendor;
-    } else {
-        return NULL;
+    __EGLvendorInfo *vendor = NULL;
+
+    if (dpy != EGL_NO_DISPLAY) {
+        __EGLdisplayInfo *dpyInfo = NULL;
+
+        __glvndPthreadFuncs.rwlock_rdlock(&__eglDisplayInfoHashLock);
+        HASH_FIND_PTR(__eglDisplayInfoHash, &dpy, dpyInfo);
+        if (dpyInfo != NULL) {
+            vendor = dpyInfo->vendor;
+        }
+        __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
     }
-}
-
-__EGLdisplayInfo *__eglLookupDisplay(EGLDisplay dpy)
-{
-    __EGLdisplayInfo *pEntry = NULL;
-
-    if (dpy == EGL_NO_DISPLAY) {
-        return NULL;
-    }
-
-    __glvndPthreadFuncs.rwlock_rdlock(&__eglDisplayInfoHashLock);
-    HASH_FIND_PTR(__eglDisplayInfoHash, &dpy, pEntry);
-    __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
-
-    if (pEntry != NULL) {
-        return pEntry;
-    } else {
-        return NULL;
-    }
+    return vendor;
 }
 
 __EGLdisplayInfo *__eglAllocDisplayInfo(void)

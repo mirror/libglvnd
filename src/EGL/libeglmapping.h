@@ -95,12 +95,6 @@ void __eglMappingInit(void);
 void __eglMappingTeardown(EGLBoolean doReset);
 
 /*!
- * Looks up the __EGLdisplayInfo structure for a display. If the display does
- * not exist, then this returns NULL.
- */
-__EGLdisplayInfo *__eglLookupDisplay(EGLDisplay dpy);
-
-/*!
  * Allocates and initializes a __EGLdisplayInfo struct.
  *
  * The caller must fill in the EGLDisplay handle and the vendor.
