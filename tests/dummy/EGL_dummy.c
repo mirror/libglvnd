@@ -58,15 +58,6 @@ static const char *PLATFORM_EXTENSIONS =
 
 static const char *DISPLAY_EXTENSIONS = "";
 
-typedef struct DummyEGLDisplayRec {
-    EGLenum platform;
-    void *native_display;
-    EGLLabelKHR label;
-    EGLDeviceEXT device;
-
-    struct glvnd_list entry;
-} DummyEGLDisplay;
-
 typedef struct DummyThreadStateRec {
     EGLint lastError;
     EGLContext currentContext;
@@ -260,6 +251,7 @@ static EGLDisplay dummyGetPlatformDisplay(EGLenum platform, void *native_display
 
     // Create a new DummyEGLDisplay structure.
     disp = (DummyEGLDisplay *) calloc(1, sizeof(DummyEGLDisplay));
+    disp->vendorName = DUMMY_VENDOR_NAME;
     disp->platform = platform;
     disp->native_display = native_display;
     disp->device = device;

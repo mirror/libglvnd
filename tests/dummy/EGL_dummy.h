@@ -113,6 +113,17 @@ typedef struct DummyEGLContextRec {
     struct glvnd_list entry;
 } DummyEGLContext;
 
+typedef struct DummyEGLDisplayRec {
+    const char *vendorName;
+
+    // Everything after this is used internally by EGL_dummy.c.
+    EGLenum platform;
+    void *native_display;
+    EGLLabelKHR label;
+    EGLDeviceEXT device;
+    struct glvnd_list entry;
+} DummyEGLDisplay;
+
 /**
  * A simple EGL extension function with a vendor-provided dispatch stub.
  *
