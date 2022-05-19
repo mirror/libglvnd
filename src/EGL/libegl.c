@@ -282,6 +282,16 @@ static EGLBoolean AddDisplay(__EGLdisplayInfo *dpyInfo,
     assert(dpyInfo != NULL);
     assert(vendor != NULL);
 
+    // Query the EGL_TRACK_REFERENCES_KHR flag from the vendor, since the
+    // vendor knows what the default is supposed to be.
+    dpyInfo->trackReferences = EGL_FALSE;
+    if (vendor->supportsDisplayReference) {
+        EGLAttrib value = EGL_FALSE;
+        if (vendor->staticDispatch.queryDisplayAttrib(dpy, EGL_TRACK_REFERENCES_KHR, &value)) {
+            dpyInfo->trackReferences = (value != 0);
+        }
+    }
+
     __glvndPthreadFuncs.rwlock_wrlock(&__eglDisplayInfoHashLock);
 
     HASH_FIND_PTR(__eglDisplayInfoHash, &dpy, found);

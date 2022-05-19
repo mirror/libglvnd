@@ -43,6 +43,11 @@ typedef struct __EGLdisplayInfoRec {
      */
     __EGLvendorInfo *vendor;
 
+    /**
+     * The value of the EGL_TRACK_REFERENCES_KHR flag.
+     */
+    EGLBoolean trackReferences;
+
     UT_hash_handle hh;
 } __EGLdisplayInfo;
 
