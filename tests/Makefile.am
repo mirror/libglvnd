@@ -242,6 +242,13 @@ testegldisplayreference_SOURCES = \
 	testegldisplayreference.c
 testegldisplayreference_LDADD = $(top_builddir)/src/EGL/libEGL.la
 
+check_PROGRAMS += testegldisplayalloc
+testegldisplayalloc_SOURCES = \
+	testegldisplayalloc.c \
+	egl_test_utils.c
+testegldisplayalloc_LDADD = $(top_builddir)/src/EGL/libEGL.la @LIB_DL@
+testegldisplayalloc_LDADD += $(PTHREAD_LIBS)
+
 endif # ENABLE_EGL
 
 EXTRA_DIST += $(TESTS_GLX) $(TESTS_EGL)

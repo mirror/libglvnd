@@ -258,5 +258,18 @@ if get_option('egl')
     env : env_egl,
     suite : ['egl'],
   )
+
+  test(
+    'egldisplayalloc',
+    executable(
+      'egldisplayalloc',
+      ['testegldisplayalloc.c', 'egl_test_utils.c'],
+      include_directories : [inc_include],
+      link_with : [libEGL],
+      dependencies : [dep_threads, dep_dl],
+    ),
+    env : env_egl,
+    suite : ['egl'],
+  )
 endif
 
