@@ -117,6 +117,7 @@ typedef struct DummyEGLDisplayRec {
     const char *vendorName;
     int initializeCount;
     int terminateCount;
+    EGLBoolean deleted;
 
     // Everything after this is used internally by EGL_dummy.c.
     EGLenum platform;
@@ -125,6 +126,7 @@ typedef struct DummyEGLDisplayRec {
     EGLDeviceEXT device;
 
     EGLBoolean trackReferences;
+    EGLBoolean privateDisplay;
 
     struct glvnd_list entry;
 } DummyEGLDisplay;

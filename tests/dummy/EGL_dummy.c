@@ -51,6 +51,7 @@ static const char *CLIENT_EXTENSIONS =
     " EGL_EXT_device_enumeration"
     " EGL_EXT_device_query"
     " EGL_KHR_display_reference"
+    " EGL_EXT_display_alloc"
     ;
 
 static const char *PLATFORM_EXTENSIONS =
@@ -203,6 +204,7 @@ static EGLDisplay dummyGetPlatformDisplay(EGLenum platform, void *native_display
     EGLDeviceEXT device = EGL_NO_DEVICE_EXT;
 
     EGLBoolean trackReferences = EGL_FALSE;
+    EGLBoolean privateDisplay = EGL_FALSE;
 
     EGLAttrib *attribs;
     int attribCount = 0;
@@ -222,6 +224,8 @@ static EGLDisplay dummyGetPlatformDisplay(EGLenum platform, void *native_display
         for (i=0; attrib_list[i] != EGL_NONE; i += 2) {
             if (attrib_list[i] == EGL_TRACK_REFERENCES_KHR) {
                 trackReferences = (attrib_list[i + 1] != 0);
+            } else if (attrib_list[i] == EGL_PRIVATE_DISPLAY_EXT) {
+                privateDisplay = (attrib_list[i + 1] != 0);
             } else {
                 attribs[attribCount++] = attrib_list[i];
                 attribs[attribCount++] = attrib_list[i + 1];
@@ -279,13 +283,16 @@ static EGLDisplay dummyGetPlatformDisplay(EGLenum platform, void *native_display
 
     __glvndPthreadFuncs.mutex_lock(&displayListLock);
 
-    glvnd_list_for_each_entry(disp, &displayList, entry) {
-        if (disp->platform == platform
-                && disp->native_display == native_display
-                && disp->device == device
-                && disp->trackReferences == trackReferences) {
-            __glvndPthreadFuncs.mutex_unlock(&displayListLock);
-            return disp;
+    if (!privateDisplay) {
+        glvnd_list_for_each_entry(disp, &displayList, entry) {
+            if (disp->platform == platform
+                    && disp->native_display == native_display
+                    && disp->device == device
+                    && disp->trackReferences == trackReferences
+                    && !disp->privateDisplay) {
+                __glvndPthreadFuncs.mutex_unlock(&displayListLock);
+                return disp;
+            }
         }
     }
 
@@ -296,6 +303,7 @@ static EGLDisplay dummyGetPlatformDisplay(EGLenum platform, void *native_display
     disp->native_display = native_display;
     disp->device = device;
     disp->trackReferences = trackReferences;
+    disp->privateDisplay = privateDisplay;
     glvnd_list_append(&disp->entry, &displayList);
 
     __glvndPthreadFuncs.mutex_unlock(&displayListLock);
@@ -691,6 +699,29 @@ static EGLint EGLAPIENTRY dummy_eglLabelObjectKHR(EGLDisplay dpy,
     return EGL_SUCCESS;
 }
 
+static EGLBoolean EGLAPIENTRY dummy_eglDestroyDisplayEXT(EGLDisplay dpy)
+{
+    DummyEGLDisplay *disp;
+
+    CommonEntrypoint();
+
+    disp = LookupEGLDisplay(dpy);
+    if (!disp->privateDisplay) {
+        // This should never happen, because libglvnd checks the
+        // EGL_PRIVATE_DISPLAY_EXT flag.
+        printf("ERROR: eglDestroyDisplayEXT called with non-private EGLDisplay\n");
+        abort();
+    }
+
+    // Note that we don't actually free the display in the dummy library. We
+    // can use eglTestDispatchDisplay to check whether libglvnd has freed the
+    // display, so there's no need to duplicate all of libglvnd's logic about
+    // when it's safe to delete the display.
+    disp->deleted = EGL_TRUE;
+
+    return EGL_SUCCESS;
+}
+
 static const GLubyte *dummy_glGetString(GLenum name)
 {
     if (name == GL_VENDOR) {
@@ -930,6 +961,7 @@ static const struct {
     PROC_ENTRY(eglDebugMessageControlKHR),
     PROC_ENTRY(eglQueryDebugKHR),
     PROC_ENTRY(eglLabelObjectKHR),
+    PROC_ENTRY(eglDestroyDisplayEXT),
 
     PROC_ENTRY(glGetString),
 #undef PROC_ENTRY

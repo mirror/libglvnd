@@ -17,6 +17,7 @@ PFNEGLLABELOBJECTKHRPROC ptr_eglLabelObjectKHR;
 PFNEGLQUERYDEVICEATTRIBEXTPROC ptr_eglQueryDeviceAttribEXT;
 PFNEGLQUERYDEVICESTRINGEXTPROC ptr_eglQueryDeviceStringEXT;
 PFNEGLQUERYDISPLAYATTRIBEXTPROC ptr_eglQueryDisplayAttribEXT;
+PFNEGLDESTROYDISPLAYEXTPROC ptr_eglDestroyDisplayEXT;
 
 pfn_eglTestDispatchDisplay ptr_eglTestDispatchDisplay;
 pfn_eglTestDispatchDevice ptr_eglTestDispatchDevice;
@@ -52,6 +53,8 @@ void loadEGLExtensions(void)
         loadEGLFunction("eglQueryDebugKHR");
     ptr_eglLabelObjectKHR = (PFNEGLLABELOBJECTKHRPROC)
         loadEGLFunction("eglLabelObjectKHR");
+    ptr_eglDestroyDisplayEXT = (PFNEGLDESTROYDISPLAYEXTPROC)
+        loadEGLFunction("eglDestroyDisplayEXT");
 
     ptr_eglTestDispatchDisplay = (pfn_eglTestDispatchDisplay)
         loadEGLFunction("eglTestDispatchDisplay");
