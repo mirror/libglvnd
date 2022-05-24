@@ -152,5 +152,8 @@ EGL_FUNCTIONS = (
     _eglExt("eglDebugMessageControlKHR",            "custom"),
     _eglExt("eglQueryDebugKHR",                     "custom"),
     _eglExt("eglLabelObjectKHR",                    "custom"),
+
+    # EGL_EXT_display_alloc
+    _eglExt("eglDestroyDisplayEXT",                 "custom"),
 )
 

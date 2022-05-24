@@ -69,6 +69,11 @@ typedef struct __EGLdisplayInfoRec {
     EGLBoolean trackReferences;
 
     /**
+     * The value of the EGL_PRIVATE_DISPLAY_EXT.
+     */
+    EGLBoolean privateDisplay;
+
+    /**
      * If this is EGL_TRUE, then this display has been marked for deletion.
      */
     EGLBoolean deleted;

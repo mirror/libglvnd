@@ -62,6 +62,7 @@ static const char *SUPPORTED_CLIENT_EXTENSIONS =
     " EGL_EXT_device_base"
     " EGL_EXT_device_enumeration"
     " EGL_EXT_device_query"
+    " EGL_EXT_display_alloc"
     " EGL_EXT_platform_device"
 
     // FIXME: Include the other platform extensions here to make testing
@@ -315,6 +316,14 @@ static EGLBoolean AddDisplay(__EGLdisplayInfo *dpyInfo,
             matches = EGL_FALSE;
         }
 
+        if (dpyInfo->privateDisplay) {
+            // If EGL_PRIVATE_DISPLAY_EXT is set, then we're supposed to get a
+            // brand new EGLDisplay.
+            __eglReportError(EGL_BAD_ALLOC, funcName, __eglGetThreadLabel(),
+                    "Driver error: Driver returned existing EGLDisplay with EGL_PRIVATE_DISPLAY_EXT.");
+            matches = EGL_FALSE;
+        }
+
         __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
 
         __eglFreeDisplayInfo(dpyInfo);
@@ -359,6 +368,15 @@ static EGLDisplay GetPlatformDisplayCommon(EGLenum platform,
         __eglReportError(EGL_BAD_ALLOC, funcName, __eglGetThreadLabel(),
                 "Out of memory");
         return EGL_NO_DISPLAY;
+    }
+
+    if (attrib_list != NULL) {
+        int i;
+        for (i=0; attrib_list[i] != EGL_NONE; i += 2) {
+            if (attrib_list[i] == EGL_PRIVATE_DISPLAY_EXT) {
+                dpyInfo->privateDisplay = (attrib_list[i + 1] != 0);
+            }
+        }
     }
 
     if (platform == EGL_PLATFORM_DEVICE_EXT
@@ -601,6 +619,43 @@ PUBLIC EGLBoolean EGLAPIENTRY eglTerminate(EGLDisplay dpy)
         __eglCheckDeleteDisplay(dpyInfo);
     } else if (dpyInfo->initCount > 1) {
         dpyInfo->initCount--;
+    }
+
+    __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+    return EGL_TRUE;
+}
+
+EGLBoolean EGLAPIENTRY eglDestroyDisplayEXT(EGLDisplay dpy)
+{
+    __EGLdisplayInfo *dpyInfo = NULL;
+
+    __eglEntrypointCommon();
+
+    __glvndPthreadFuncs.rwlock_wrlock(&__eglDisplayInfoHashLock);
+    HASH_FIND_PTR(__eglDisplayInfoHash, &dpy, dpyInfo);
+    if (dpyInfo == NULL) {
+        __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+        __eglReportError(EGL_BAD_DISPLAY, "eglDestroyDisplayEXT", NULL,
+                "Invalid display %p", dpy);
+        return EGL_FALSE;
+    }
+
+    if (!dpyInfo->privateDisplay) {
+        __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+        __eglReportError(EGL_BAD_ACCESS, "eglDestroyDisplayEXT", NULL,
+                "EGLDisplay %p was not created with EGL_PRIVATE_DISPLAY_EXT set.", dpy);
+        return EGL_FALSE;
+    }
+
+    if (!dpyInfo->deleted) {
+        __eglSetLastVendor(dpyInfo->vendor);
+        if (!dpyInfo->vendor->staticDispatch.destroyDisplay(dpy)) {
+            __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+            return EGL_FALSE;
+        }
+
+        dpyInfo->deleted = EGL_TRUE;
+        __eglCheckDeleteDisplay(dpyInfo);
     }
 
     __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
