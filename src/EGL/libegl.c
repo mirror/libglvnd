@@ -114,6 +114,14 @@ void __eglEntrypointCommon(void)
     __eglSetError(EGL_SUCCESS);
 }
 
+void __eglCheckDeleteDisplay(__EGLdisplayInfo *dpyInfo)
+{
+    if (dpyInfo->deleted && dpyInfo->initCount == 0 && dpyInfo->currentCount == 0) {
+        HASH_DEL(__eglDisplayInfoHash, dpyInfo);
+        __eglFreeDisplayInfo(dpyInfo);
+    }
+}
+
 static EGLBoolean _eglPointerIsDereferencable(void *p)
 {
 #if defined(HAVE_MINCORE)
@@ -590,6 +598,7 @@ PUBLIC EGLBoolean EGLAPIENTRY eglTerminate(EGLDisplay dpy)
             return EGL_FALSE;
         }
         dpyInfo->initCount--;
+        __eglCheckDeleteDisplay(dpyInfo);
     } else if (dpyInfo->initCount > 1) {
         dpyInfo->initCount--;
     }
@@ -925,7 +934,9 @@ PUBLIC EGLBoolean EGLAPIENTRY eglMakeCurrent(EGLDisplay dpy,
         apiState->currentDisplay->currentCount++;
     }
     if (oldDpy != NULL) {
+        assert(oldDpy->currentCount > 0);
         oldDpy->currentCount--;
+        __eglCheckDeleteDisplay(oldDpy);
     }
 
     __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
@@ -952,7 +963,10 @@ PUBLIC EGLBoolean EGLAPIENTRY eglReleaseThread(void)
 
             if (apiState->currentDisplay != NULL) {
                 __glvndPthreadFuncs.rwlock_wrlock(&__eglDisplayInfoHashLock);
+                assert(apiState->currentDisplay->currentCount > 0);
                 apiState->currentDisplay->currentCount--;
+                __eglCheckDeleteDisplay(apiState->currentDisplay);
+                apiState->currentDisplay = NULL;
                 __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
             }
 

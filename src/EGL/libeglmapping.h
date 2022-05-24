@@ -68,6 +68,11 @@ typedef struct __EGLdisplayInfoRec {
      */
     EGLBoolean trackReferences;
 
+    /**
+     * If this is EGL_TRUE, then this display has been marked for deletion.
+     */
+    EGLBoolean deleted;
+
     UT_hash_handle hh;
 } __EGLdisplayInfo;
 
@@ -107,6 +112,13 @@ __EGLdisplayInfo *__eglAllocDisplayInfo(void);
 void __eglFreeDisplayInfo(__EGLdisplayInfo *dpyInfo);
 
 __EGLvendorInfo *__eglGetVendorFromDisplay(EGLDisplay dpy);
+
+/*!
+ * Checks if a display should be delted, and if so, frees it.
+ *
+ * The caller must be holding __eglDisplayInfoHashLock before calling this.
+ */
+void __eglCheckDeleteDisplay(__EGLdisplayInfo *dpyInfo);
 
 /*!
  * Looks up a dispatch function.

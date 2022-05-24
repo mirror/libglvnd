@@ -199,7 +199,10 @@ void OnDispatchThreadDestroyed(__GLdispatchThreadState *state)
         __EGLdispatchThreadState *apiState = (__EGLdispatchThreadState *) state;
         if (apiState->currentDisplay != NULL) {
             __glvndPthreadFuncs.rwlock_wrlock(&__eglDisplayInfoHashLock);
+            assert(apiState->currentDisplay->currentCount > 0);
             apiState->currentDisplay->currentCount--;
+            __eglCheckDeleteDisplay(apiState->currentDisplay);
+            apiState->currentDisplay = NULL;
             __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
         }
         __eglDestroyAPIState(apiState);
