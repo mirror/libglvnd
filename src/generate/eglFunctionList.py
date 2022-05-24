@@ -92,8 +92,8 @@ EGL_FUNCTIONS = (
     _eglCore("eglSwapBuffers",                       "display"),
     _eglCore("eglWaitGL",                            "current", retval="EGL_TRUE"),
     _eglCore("eglWaitNative",                        "current", retval="EGL_TRUE"),
-    _eglCore("eglTerminate",                         "display"),
-    _eglCore("eglInitialize",                        "display"),
+    _eglCore("eglTerminate",                         "custom"),
+    _eglCore("eglInitialize",                        "custom"),
 
     _eglCore("eglGetCurrentDisplay",                 "custom"),
     _eglCore("eglGetCurrentSurface",                 "custom"),

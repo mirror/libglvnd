@@ -44,6 +44,19 @@ typedef struct __EGLdisplayInfoRec {
     __EGLvendorInfo *vendor;
 
     /**
+     * The number of times this display has been initialized.
+     *
+     * If \c trackReferences is EGL_FALSE, then this value is capped at 1.
+     */
+    unsigned int initCount;
+
+    /**
+     * The version number that the vendor returned from eglInitialize.
+     */
+    EGLint major;
+    EGLint minor;
+
+    /**
      * The value of the EGL_TRACK_REFERENCES_KHR flag.
      */
     EGLBoolean trackReferences;

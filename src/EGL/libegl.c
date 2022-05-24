@@ -531,6 +531,73 @@ EGLDisplay EGLAPIENTRY eglGetPlatformDisplayEXT(EGLenum platform, void *native_d
     }
 }
 
+PUBLIC EGLBoolean EGLAPIENTRY eglInitialize(EGLDisplay dpy, EGLint *major, EGLint *minor)
+{
+    __EGLdisplayInfo *dpyInfo = NULL;
+
+    __eglEntrypointCommon();
+
+    __glvndPthreadFuncs.rwlock_wrlock(&__eglDisplayInfoHashLock);
+    HASH_FIND_PTR(__eglDisplayInfoHash, &dpy, dpyInfo);
+    if (dpyInfo == NULL) {
+        __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+        __eglReportError(EGL_BAD_DISPLAY, "eglInitialize", NULL,
+                "Invalid display %p", dpy);
+        return EGL_FALSE;
+    }
+
+    if (dpyInfo->initCount == 0) {
+        __eglSetLastVendor(dpyInfo->vendor);
+        if (!dpyInfo->vendor->staticDispatch.initialize(dpy, &dpyInfo->major, &dpyInfo->minor)) {
+            __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+            return EGL_FALSE;
+        }
+        dpyInfo->initCount = 1;
+    } else if (dpyInfo->trackReferences) {
+        dpyInfo->initCount++;
+    }
+
+    if (major != NULL) {
+        *major = dpyInfo->major;
+    }
+    if (minor != NULL) {
+        *minor = dpyInfo->minor;
+    }
+
+    __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+    return EGL_TRUE;
+}
+
+PUBLIC EGLBoolean EGLAPIENTRY eglTerminate(EGLDisplay dpy)
+{
+    __EGLdisplayInfo *dpyInfo = NULL;
+
+    __eglEntrypointCommon();
+
+    __glvndPthreadFuncs.rwlock_wrlock(&__eglDisplayInfoHashLock);
+    HASH_FIND_PTR(__eglDisplayInfoHash, &dpy, dpyInfo);
+    if (dpyInfo == NULL) {
+        __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+        __eglReportError(EGL_BAD_DISPLAY, "eglTerminate", NULL,
+                "Invalid display %p", dpy);
+        return EGL_FALSE;
+    }
+
+    if (dpyInfo->initCount == 1) {
+        __eglSetLastVendor(dpyInfo->vendor);
+        if (!dpyInfo->vendor->staticDispatch.terminate(dpy)) {
+            __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+            return EGL_FALSE;
+        }
+        dpyInfo->initCount--;
+    } else if (dpyInfo->initCount > 1) {
+        dpyInfo->initCount--;
+    }
+
+    __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+    return EGL_TRUE;
+}
+
 PUBLIC EGLBoolean EGLAPIENTRY eglBindAPI(EGLenum api)
 {
     EGLBoolean supported = EGL_FALSE;
