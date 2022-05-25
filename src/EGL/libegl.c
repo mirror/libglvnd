@@ -918,9 +918,16 @@ PUBLIC EGLBoolean EGLAPIENTRY eglMakeCurrent(EGLDisplay dpy,
 
     if (context != EGL_NO_CONTEXT) {
         newVendor = newDpy->vendor;
+        // Increment the currentCount for the new display here. That way, we
+        // can unlock the EGLDisplay hashtable, but still ensure that the
+        // __EGLdisplayInfo doesn't get deleted by another thread.
+        newDpy->currentCount++;
     } else {
         newVendor = NULL;
+        newDpy = NULL;
     }
+
+    __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
 
     if (oldVendor == newVendor) {
         /*
@@ -983,10 +990,22 @@ PUBLIC EGLBoolean EGLAPIENTRY eglMakeCurrent(EGLDisplay dpy,
         }
     }
 
+    __glvndPthreadFuncs.rwlock_wrlock(&__eglDisplayInfoHashLock);
+
     // Update the current counts for the old and new displays
     apiState = __eglGetCurrentAPIState();
     if (apiState != NULL && apiState->currentDisplay != NULL) {
+        // Increment the current count for whatever wound up being the new
+        // current display. If this is the same as the old display, then that's
+        // fine, because we decrement oldDpy's currentCount below.
         apiState->currentDisplay->currentCount++;
+    }
+    if (newDpy != NULL) {
+        // Decrement the currentCount for newDpy, since we incremented it
+        // above.
+        assert(newDpy->currentCount > 0);
+        newDpy->currentCount--;
+        __eglCheckDeleteDisplay(newDpy);
     }
     if (oldDpy != NULL) {
         assert(oldDpy->currentCount > 0);
