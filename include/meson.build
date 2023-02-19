@@ -23,16 +23,15 @@
 
 inc_include = include_directories('.')
 
-install_headers(
-  'glvnd/GLdispatchABI.h',
-  'glvnd/libglxabi.h',
-  'glvnd/libeglabi.h',
-  subdir : 'glvnd'
-)
-
 _headers = get_option('headers')
 
 if _headers
+  install_headers(
+    'glvnd/GLdispatchABI.h',
+    'glvnd/libglxabi.h',
+    'glvnd/libeglabi.h',
+    subdir : 'glvnd'
+  )
   install_headers(
     'GL/gl.h',
     'GL/glcorearb.h',
