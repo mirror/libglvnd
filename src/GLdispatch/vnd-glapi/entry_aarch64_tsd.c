@@ -39,8 +39,14 @@
 
 #if __APPLE__
 #define SYMP "_"
+#define TYPE "; "
+#define GOT_HI(x) x "@GOTPAGE"
+#define GOT_LO(x) x "@GOTPAGEOFF"
 #else
 #define SYMP ""
+#define TYPE ".type "
+#define GOT_HI(x) ":got:" x
+#define GOT_LO(x) "#:got_lo12:" x
 #endif
 
 /*
@@ -57,12 +63,11 @@
 #define GLDISPATCH_PAGE_SIZE 65536
 #endif
 
+
 #define STUB_ASM_ENTRY(func)                        \
     ".balign " U_STRINGIFY(ENTRY_STUB_ALIGN) "\n\t" \
-    ".global " SYMP func "\n\t"                          \
-#ifndef __APPLE__
-    ".type " SYMP func ", %function\n\t"                 \
-#endif
+    ".global " SYMP func "\n\t"                     \
+    TYPE SYMP func ", %function\n\t"                \
     SYMP func ":\n\t"
 
 /*
@@ -79,13 +84,8 @@
 #define STUB_ASM_CODE(slot)                           \
     "hint #34\n\t"                                    \
     "stp x1, x0, [sp, #-16]!\n\t"                     \
-#ifdef __APPLE__
-    "adrp x0, __glapi_Current@GOTPAGE\n\t"            \
-    "ldr x0, [x0, __glapi_Current@GOTPAGEOFF]\n\t"    \
-#else
-    "adrp x0, :got:_glapi_Current\n\t"                \
-    "ldr x0, [x0, #:got_lo12:_glapi_Current]\n\t"     \
-#endif
+    "adrp x0, " GOT_HI(SYMP "_glapi_Current")"\n\t"   \
+    "ldr x0, [x0, " GOT_LO(SYMP "_glapi_Current")"]\n\t"\
     "ldr x0, [x0]\n\t"                                \
     "cbz x0, 10f\n\t"                                 \
     "11:\n\t"        /* found dispatch */             \
@@ -98,13 +98,8 @@
     "stp x7, x6, [sp, #-16]!\n\t"                     \
     "stp x5, x4, [sp, #-16]!\n\t"                     \
     "stp x3, x2, [sp, #-16]!\n\t"                     \
-#ifdef __APPLE__
-    "adrp x0, __glapi_get_current@GOTPAGE\n\t"        \
-    "ldr x0, [x0, __glapi_get_current@GOTPAGEOFF]\n\t"\
-#else
-    "adrp x0, :got:_glapi_get_current\n\t"            \
-    "ldr x0, [x0, #:got_lo12:_glapi_get_current]\n\t" \
-#endif
+    "adrp x0, " GOT_HI(SYMP "_glapi_get_current")"\n\t"\
+    "ldr x0, [x0, " GOT_LO(SYMP "_glapi_get_current")"]\n\t"\
     "blr x0\n\t"                                      \
     "ldp x3, x2, [sp], #16\n\t"                       \
     "ldp x5, x4, [sp], #16\n\t"                       \

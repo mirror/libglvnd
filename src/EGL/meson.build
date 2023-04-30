@@ -44,6 +44,12 @@ else
     join_paths(get_option('prefix'),get_option('datadir')))
 endif
 
+if host_machine.system() in ['darwin', 'ios']
+  ld_symbolic = ''
+else
+  ld_symbolic = '-Wl,-Bsymbolic'
+endif
+
 libEGL = shared_library(
   'EGL',
   [
@@ -57,7 +63,7 @@ libEGL = shared_library(
     '-DDEFAULT_EGL_VENDOR_CONFIG_DIRS="@0@"'.format(egl_vendor_config_dirs)
   ],
   include_directories : inc_include,
-  link_args : '-Wl,-Bsymbolic',
+  link_args : ld_symbolic,
   link_with : libegl_dispatch_stubs,
   dependencies : [
     dep_threads, dep_dl, dep_m, dep_x11_headers, idep_trace, idep_glvnd_pthread,

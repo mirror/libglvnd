@@ -146,13 +146,13 @@ extern char glx_entrypoint_end[];
 #endif
 
 #define STUB_ASM(slot) \
-    ".globl" SYMP "glx_entrypoint_stub_" slot "\n" \
+    ".globl " SYMP "glx_entrypoint_stub_" slot "\n" \
     PRIV SYMP "glx_entrypoint_stub_" slot "\n" \
     ".balign " U_STRINGIFY(STUB_SIZE) "\n" \
     SYMP "glx_entrypoint_stub_" slot ":\n" \
     STUB_ASM_ARCH(slot)
 
-__asm__(".globl" SYMP "glx_entrypoint_start\n"
+__asm__(".globl " SYMP "glx_entrypoint_start\n"
         PRIV SYMP "glx_entrypoint_start\n"
         ".balign " U_STRINGIFY(STUB_SIZE) "\n" \
         SYMP "glx_entrypoint_start:\n"
@@ -164,7 +164,7 @@ __asm__(".globl" SYMP "glx_entrypoint_start\n"
 #define GLX_STUBS_ASM
 #include "g_glx_dispatch_stub_list.h"
 
-        ".globl" SYMP "glx_entrypoint_end\n"
+        ".globl " SYMP "glx_entrypoint_end\n"
         PRIV SYMP "glx_entrypoint_end\n"
         ".balign " U_STRINGIFY(STUB_SIZE) "\n" \
         SYMP "glx_entrypoint_end:\n"

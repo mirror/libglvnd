@@ -24,6 +24,12 @@
 
 dep_be = cc.find_library('be')
 
+if host_machine.system() in ['darwin', 'ios']
+  ld_symbolic = ''
+else
+  ld_symbolic = '-Wl,-Bsymbolic'
+endif
+
 libGL = shared_library(
   'GL',
   [
@@ -35,7 +41,7 @@ libGL = shared_library(
     inc_include_hgl,
     '/boot/system/develop/headers/private/shared'
   ],
-  link_args : '-Wl,-Bsymbolic',
+  link_args : ld_symbolic,
   dependencies : [
     dep_dl, idep_gldispatch, idep_glapi_gl, idep_utils_misc,
     dep_be

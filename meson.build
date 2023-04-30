@@ -29,7 +29,7 @@ project(
   default_options : ['c_std=gnu99']
 )
 
-if host_machine.system() in ['darwin', 'windows']
+if host_machine.system() in ['windows']
   error('Host OS: @0@ is unsupported.'.format(host_machine.system()))
 endif
 
