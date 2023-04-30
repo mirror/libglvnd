@@ -40,8 +40,11 @@ VERSION_SCRIPT=$(top_srcdir)/src/GLdispatch/export_list_tls.ver
 else
 VERSION_SCRIPT=$(top_srcdir)/src/GLdispatch/export_list_tsd.ver
 endif
+
+if HAVE_LD_VERSION_SCRIPT
 EXTRA_libGLdispatch_la_DEPENDENCIES = $(VERSION_SCRIPT)
 libGLdispatch_la_LDFLAGS += -Xlinker --version-script=$(VERSION_SCRIPT)
+endif
 
 libGLdispatch_la_SOURCES = \
 	GLdispatch.c

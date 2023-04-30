@@ -37,6 +37,12 @@
 #include "utils_misc.h"
 #include "glvnd/GLdispatchABI.h"
 
+#if __APPLE__
+#define SYMP "_"
+#else
+#define SYMP ""
+#endif
+
 /*
  * See: https://sourceware.org/binutils/docs/as/ARM-Directives.html
  */
@@ -53,9 +59,11 @@
 
 #define STUB_ASM_ENTRY(func)                        \
     ".balign " U_STRINGIFY(ENTRY_STUB_ALIGN) "\n\t" \
-    ".global " func "\n\t"                          \
-    ".type " func ", %function\n\t"                 \
-    func ":\n\t"
+    ".global " SYMP func "\n\t"                          \
+#ifndef __APPLE__
+    ".type " SYMP func ", %function\n\t"                 \
+#endif
+    SYMP func ":\n\t"
 
 /*
  * Looks up the current dispatch table, finds the stub address at the given slot
@@ -71,8 +79,13 @@
 #define STUB_ASM_CODE(slot)                           \
     "hint #34\n\t"                                    \
     "stp x1, x0, [sp, #-16]!\n\t"                     \
+#ifdef __APPLE__
+    "adrp x0, __glapi_Current@GOTPAGE\n\t"            \
+    "ldr x0, [x0, __glapi_Current@GOTPAGEOFF]\n\t"    \
+#else
     "adrp x0, :got:_glapi_Current\n\t"                \
     "ldr x0, [x0, #:got_lo12:_glapi_Current]\n\t"     \
+#endif
     "ldr x0, [x0]\n\t"                                \
     "cbz x0, 10f\n\t"                                 \
     "11:\n\t"        /* found dispatch */             \
@@ -85,8 +98,13 @@
     "stp x7, x6, [sp, #-16]!\n\t"                     \
     "stp x5, x4, [sp, #-16]!\n\t"                     \
     "stp x3, x2, [sp, #-16]!\n\t"                     \
+#ifdef __APPLE__
+    "adrp x0, __glapi_get_current@GOTPAGE\n\t"        \
+    "ldr x0, [x0, __glapi_get_current@GOTPAGEOFF]\n\t"\
+#else
     "adrp x0, :got:_glapi_get_current\n\t"            \
     "ldr x0, [x0, #:got_lo12:_glapi_get_current]\n\t" \
+#endif
     "blr x0\n\t"                                      \
     "ldp x3, x2, [sp], #16\n\t"                       \
     "ldp x5, x4, [sp], #16\n\t"                       \
@@ -96,19 +114,31 @@
     "3:\n\t"                                          \
     ".xword " slot " * 8\n\t" /* size of (void *) */
 
+#ifdef __APPLE__
+__asm__(".balign " U_STRINGIFY(GLDISPATCH_PAGE_SIZE) "\n"
+       ".globl _public_entry_start\n"
+       ".private_extern _public_entry_start\n"
+       "_public_entry_start:\n");
+#else
 __asm__(".section wtext,\"ax\"\n"
         ".balign " U_STRINGIFY(GLDISPATCH_PAGE_SIZE) "\n"
        ".globl public_entry_start\n"
        ".hidden public_entry_start\n"
         "public_entry_start:\n");
+#endif
 
 #define MAPI_TMP_STUB_ASM_GCC
 #include "mapi_tmp.h"
 
 __asm__(".balign " U_STRINGIFY(GLDISPATCH_PAGE_SIZE) "\n"
-       ".globl public_entry_end\n"
-       ".hidden public_entry_end\n"
-        "public_entry_end:\n"
+       ".globl " SYMP "public_entry_end\n"
+#ifdef __APPLE__
+       ".private_extern "
+#else
+       ".hidden "
+#endif
+       SYMP "public_entry_end\n"
+       SYMP "public_entry_end:\n"
         ".text\n\t");
 
 const int entry_type = __GLDISPATCH_STUB_AARCH64;

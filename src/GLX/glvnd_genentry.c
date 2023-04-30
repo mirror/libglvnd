@@ -34,6 +34,14 @@
 #include <sys/mman.h>
 #include <assert.h>
 
+#if __APPLE__
+#define SYMP "_"
+#define PRIV ".private_extern "
+#else
+#define SYMP ""
+#define PRIV ".hidden "
+#endif
+
 #if defined(USE_DISPATCH_ASM)
 
 #define _U_STRINGIFY(x) #x
@@ -58,7 +66,7 @@ extern char glx_entrypoint_end[];
     "1:\n" \
     "popl %ebx\n" \
     "addl $_GLOBAL_OFFSET_TABLE_+[.-1b], %ebx\n" \
-    "movl entrypointFunctions@GOT(%ebx), %eax\n" \
+    "movl " SYMP "entrypointFunctions@GOT(%ebx), %eax\n" \
     "pop %ebx\n" \
     "jmp *(4 * " slot ")(%eax)\n"
 
@@ -68,11 +76,11 @@ extern char glx_entrypoint_end[];
 
 #if defined(__ILP32__)
 #define STUB_ASM_ARCH(slot) \
-    "movl (4 * " slot ")+entrypointFunctions(%rip), %eax\n" \
+    "movl (4 * " slot ")+" SYMP "entrypointFunctions(%rip), %eax\n" \
     "jmp *%rax\n"
 #else // defined(__ILP32__)
 #define STUB_ASM_ARCH(slot) \
-    "movq entrypointFunctions@GOTPCREL(%rip), %rax\n\t" \
+    "movq " SYMP "entrypointFunctions@GOTPCREL(%rip), %rax\n\t" \
     "jmp *(8 * " slot ")(%rax)\n"
 #endif // defined(__ILP32__)
 
@@ -90,17 +98,25 @@ extern char glx_entrypoint_end[];
     "ldr ip, [ip]\n" \
     "bx ip\n" \
     "1:\n" \
-    ".word entrypointFunctions - (12b + 8)\n" \
+    ".word " SYMP "entrypointFunctions - (12b + 8)\n" \
     ".word " slot " * 4\n"
 
 #elif defined(USE_AARCH64_ASM)
 
 #define STUB_SIZE 16
+#if __APPLE__
+#define STUB_ASM_ARCH(slot) \
+    "hint #34\n" \
+    "adrp x16, _entrypointFunctions@PAGE + " slot "*8\n" \
+    "ldr x16, [x16, #:lo12:(_entrypointFunctions@PAGEOFF + " slot "*8)]\n" \
+    "br x16\n"
+#else
 #define STUB_ASM_ARCH(slot) \
     "hint #34\n" \
     "adrp x16, entrypointFunctions + " slot "*8\n" \
     "ldr x16, [x16, #:lo12:(entrypointFunctions + " slot "*8)]\n" \
     "br x16\n"
+#endif
 
 #elif defined(USE_PPC64_ASM) && defined(_CALL_ELF) && (_CALL_ELF == 2)
 
@@ -109,8 +125,8 @@ extern char glx_entrypoint_end[];
     "0:\n" \
     "addis 2,12,.TOC.-0b@ha\n" \
     "addi 2,2,.TOC.-0b@l\n" \
-    "addis  11, 2, entrypointFunctions@got@ha\n" \
-    "ld     11, entrypointFunctions@got@l(11)\n" \
+    "addis  11, 2, " SYMP "entrypointFunctions@got@ha\n" \
+    "ld     11, " SYMP "entrypointFunctions@got@l(11)\n" \
     "ld 12, (" slot " * 8)(11)\n" \
     "mtctr 12\n" \
     "bctr\n"
@@ -119,7 +135,7 @@ extern char glx_entrypoint_end[];
 
 #define STUB_SIZE 32
 #define STUB_ASM_ARCH(slot) \
-    "la.global $t0,entrypointFunctions\n" \
+    "la.global $t0," SYMP "entrypointFunctions\n" \
     "li.d $t1," slot "*8\r\n" \
     "add.d $t0, $t0,$t1\r\n" \
     "ld.d $t0, $t0,0\n" \
@@ -130,16 +146,16 @@ extern char glx_entrypoint_end[];
 #endif
 
 #define STUB_ASM(slot) \
-    ".globl glx_entrypoint_stub_" slot "\n" \
-    ".hidden glx_entrypoint_stub_" slot "\n" \
+    ".globl" SYMP "glx_entrypoint_stub_" slot "\n" \
+    PRIV SYMP "glx_entrypoint_stub_" slot "\n" \
     ".balign " U_STRINGIFY(STUB_SIZE) "\n" \
-    "glx_entrypoint_stub_" slot ":\n" \
+    SYMP "glx_entrypoint_stub_" slot ":\n" \
     STUB_ASM_ARCH(slot)
 
-__asm__(".globl glx_entrypoint_start\n"
-        ".hidden glx_entrypoint_start\n"
+__asm__(".globl" SYMP "glx_entrypoint_start\n"
+        PRIV SYMP "glx_entrypoint_start\n"
         ".balign " U_STRINGIFY(STUB_SIZE) "\n" \
-        "glx_entrypoint_start:\n"
+        SYMP "glx_entrypoint_start:\n"
 
 #if defined(USE_ARMV7_ASM) && defined(__thumb__)
         ".arm\n"
@@ -148,10 +164,10 @@ __asm__(".globl glx_entrypoint_start\n"
 #define GLX_STUBS_ASM
 #include "g_glx_dispatch_stub_list.h"
 
-        ".globl glx_entrypoint_end\n"
-        ".hidden glx_entrypoint_end\n"
+        ".globl" SYMP "glx_entrypoint_end\n"
+        PRIV SYMP "glx_entrypoint_end\n"
         ".balign " U_STRINGIFY(STUB_SIZE) "\n" \
-        "glx_entrypoint_end:\n"
+        SYMP "glx_entrypoint_end:\n"
 
 #if defined(USE_ARMV7_ASM) && defined(__thumb__)
         ".thumb\n"

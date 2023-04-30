@@ -58,7 +58,7 @@ libGLX_la_LIBADD += $(UTIL_DIR)/libutils_misc.la
 libGLX_la_LIBADD += $(UTIL_DIR)/libapp_error_check.la
 libGLX_la_LIBADD += $(UTIL_DIR)/libwinsys_dispatch.la
 
-libGLX_la_LDFLAGS = -shared -Wl,-Bsymbolic -version-info 0 $(LINKER_FLAG_NO_UNDEFINED)
+libGLX_la_LDFLAGS = -shared $(HAVE_LD_SYMBOLIC) -version-info 0 $(LINKER_FLAG_NO_UNDEFINED)
 
 GENERATE_DISPATCH_STUBS_SCRIPT = $(top_srcdir)/src/GLX/gen_glx_stubs.py
 EXTRA_DIST = $(GENERATE_DISPATCH_STUBS_SCRIPT)

@@ -313,6 +313,53 @@ case "$gldispatch_entry_type" in
     esac
 esac
 
+# stolen from libpng
+AC_MSG_CHECKING([if libraries can be versioned])
+# Special case for PE/COFF platforms: ld reports
+# support for version-script, but doesn't actually
+# DO anything with it.
+case $host in
+  *cygwin* | *mingw32* | *interix* )
+    have_ld_version_script=no
+    AC_MSG_RESULT(no)
+  ;;
+  * )
+    GLD=`$LD --help < /dev/null 2>/dev/null | grep version-script`
+    if test "$GLD"; then
+      have_ld_version_script=yes
+      AC_MSG_RESULT(yes)
+    else
+      have_ld_version_script=no
+      AC_MSG_RESULT(no)
+      AC_MSG_WARN(*** You have not enabled versioned symbols.)
+    fi
+  ;;
+esac
+
+# stolen from freetds
+case $host_os in
+  mingw*)
+    HAVE_LD_SYMBOLIC="-no-undefined"
+  ;;
+  hpux* | linux* | solaris*)
+    AC_MSG_CHECKING([whether we can use -Wl,-Bsymbolic])
+    AC_LANG_CONFTEST([AC_LANG_PROGRAM([], [return 1])])
+    rm -f conftest.$ac_objext
+    CMD="$SHELL $(test -n "$ac_top_builddir" && echo $ac_top_builddir || echo .)/libtool --mode=link $CC -o libtest.la conftest.$ac_ext >/dev/null 2>&1"
+    if eval $CMD && test -s libtest.la; then
+      AC_MSG_RESULT(yes)
+      HAVE_LD_SYMBOLIC="-Wl,-Bsymbolic"
+    else
+      AC_MSG_RESULT(no)
+    fi
+    rm -f conftest.$ac_objext conftest.$ac_ext libtest.la
+    rm -rf .libs
+  ;;
+esac
+AC_SUBST(HAVE_LD_SYMBOLIC)
+
+AM_CONDITIONAL(HAVE_LD_VERSION_SCRIPT, test "$have_ld_version_script" = "yes")
+
 AS_IF([test "x$HAVE_TLS" = "xyes"],
       [AC_DEFINE([GLDISPATCH_USE_TLS], 1,
       [Define to 1 if libGLdispatch should use a TLS variable for the dispatch table.])])
