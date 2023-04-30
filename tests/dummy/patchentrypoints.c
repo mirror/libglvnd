@@ -35,11 +35,10 @@
 #include <libkern/OSCacheControl.h>
 #endif
 
-#define CLEAR_CACHE(from, to) \
 #ifdef __APPLE__
-    sys_icache_invalidate((void*)(from), (size_t)((to) - (from)));
+#define CLEAR_CACHE(from, to) sys_icache_invalidate((void*)(from), (size_t)((to) - (from)));
 #else
-    __builtin___clear_cache((char *)(from), (char *)(to));
+#define CLEAR_CACHE(from, to) __builtin___clear_cache((char *)(from), (char *)(to));
 #endif
 
 static void patch_x86_64(char *writeEntry, const char *execEntry,
