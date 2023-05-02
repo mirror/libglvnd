@@ -53,6 +53,12 @@
 #define RTLD_NOLOAD 0
 #endif
 
+#ifdef __APPLE__
+#define LIBX11 "libX11.6.dylib"
+#else
+#define LIBX11 "libX11.so.6"
+#endif
+
 /*!
  * This is the set of client extensions that libglvnd will support, if at least
  * one vendor library supports them.
@@ -186,7 +192,7 @@ static EGLBoolean IsX11Display(void *dpy)
         return EGL_FALSE;
     }
 
-    handle = dlopen("libX11.so.6", RTLD_LOCAL | RTLD_LAZY | RTLD_NOLOAD);
+    handle = dlopen(LIBX11, RTLD_LOCAL | RTLD_LAZY | RTLD_NOLOAD);
     if (handle != NULL) {
         XAllocID = dlsym(handle, "_XAllocID");
         dlclose(handle);

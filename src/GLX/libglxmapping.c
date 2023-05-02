@@ -65,6 +65,12 @@
 
 #define GLX_EXTENSION_NAME "GLX"
 
+#ifdef __APPLE__
+#define LIBGLX_FMT "libGLX_%s.0.dylib"
+#else
+#define LIBGLX_FMT "libGLX_%s.so.0"
+#endif
+
 /****************************************************************************/
 
 /**
@@ -292,7 +298,7 @@ static char *ConstructVendorLibraryFilename(const char *vendorName)
     char *filename;
     int ret;
 
-    ret = glvnd_asprintf(&filename, "libGLX_%s.so.0", vendorName);
+    ret = glvnd_asprintf(&filename, LIBGLX_FMT, vendorName);
 
     if (ret < 0) {
         return NULL;

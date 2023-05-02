@@ -33,6 +33,11 @@
 
 #include "BitmapHook.h"
 
+#ifdef __APPLE__
+#define LIBEGL "libEGL.1.dylib"
+#else
+#define LIBEGL "libEGL.so.1"
+#endif
 
 struct glview_direct_info {
     direct_buffer_info* direct_info;
@@ -155,9 +160,9 @@ void BGLView::Display::LastReferenceReleased()
 
 status_t BGLView::Display::Init()
 {
-    libEgl = dlopen("libEGL.so.1", RTLD_LOCAL);
+    libEgl = dlopen(LIBEGL, RTLD_LOCAL);
     if (libEgl == NULL) {
-        fprintf(stderr, "[!] libEGL.so.1 not found\n");
+        fprintf(stderr, "[!] " LIBEGL " not found\n");
         return B_ERROR;
     }
 
