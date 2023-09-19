@@ -59,6 +59,7 @@ extern PFNEGLQUERYDISPLAYATTRIBEXTPROC ptr_eglQueryDisplayAttribEXT;
 extern PFNEGLDEBUGMESSAGECONTROLKHRPROC ptr_eglDebugMessageControlKHR;
 extern PFNEGLQUERYDEBUGKHRPROC ptr_eglQueryDebugKHR;
 extern PFNEGLLABELOBJECTKHRPROC ptr_eglLabelObjectKHR;
+extern PFNEGLDESTROYDISPLAYEXTPROC ptr_eglDestroyDisplayEXT;
 
 extern pfn_eglTestDispatchDisplay ptr_eglTestDispatchDisplay;
 extern pfn_eglTestDispatchDevice ptr_eglTestDispatchDevice;

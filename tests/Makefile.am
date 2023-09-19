@@ -186,6 +186,7 @@ TESTS_EGL += testeglmakecurrent.sh
 TESTS_EGL += testeglerror.sh
 TESTS_EGL += testegldebug.sh
 TESTS_EGL += testeglcurrentcleanup.sh
+TESTS_EGL += testegldisplayreference.sh
 
 if ENABLE_EGL
 
@@ -241,6 +242,18 @@ testeglcurrentcleanup_SOURCES = \
 	testeglcurrentcleanup.c
 testeglcurrentcleanup_LDADD = $(top_builddir)/src/EGL/libEGL.la
 testeglcurrentcleanup_LDADD += $(PTHREAD_LIBS)
+
+check_PROGRAMS += testegldisplayreference
+testegldisplayreference_SOURCES = \
+	testegldisplayreference.c
+testegldisplayreference_LDADD = $(top_builddir)/src/EGL/libEGL.la
+
+check_PROGRAMS += testegldisplayalloc
+testegldisplayalloc_SOURCES = \
+	testegldisplayalloc.c \
+	egl_test_utils.c
+testegldisplayalloc_LDADD = $(top_builddir)/src/EGL/libEGL.la @LIB_DL@
+testegldisplayalloc_LDADD += $(PTHREAD_LIBS)
 
 endif # ENABLE_EGL
 

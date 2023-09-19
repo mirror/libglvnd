@@ -50,6 +50,8 @@ static const char *CLIENT_EXTENSIONS =
     " EGL_EXT_device_base"
     " EGL_EXT_device_enumeration"
     " EGL_EXT_device_query"
+    " EGL_KHR_display_reference"
+    " EGL_EXT_display_alloc"
     ;
 
 static const char *PLATFORM_EXTENSIONS =
@@ -57,15 +59,6 @@ static const char *PLATFORM_EXTENSIONS =
     ;
 
 static const char *DISPLAY_EXTENSIONS = "";
-
-typedef struct DummyEGLDisplayRec {
-    EGLenum platform;
-    void *native_display;
-    EGLLabelKHR label;
-    EGLDeviceEXT device;
-
-    struct glvnd_list entry;
-} DummyEGLDisplay;
 
 typedef struct DummyThreadStateRec {
     EGLint lastError;
@@ -149,22 +142,32 @@ static void SetLastError(const char *command, EGLLabelKHR label, EGLint error)
     }
 }
 
-static DummyEGLDisplay *LookupEGLDisplay(EGLDisplay dpy)
+static DummyEGLDisplay *LookupEGLDisplayLocked(EGLDisplay dpy)
 {
     DummyEGLDisplay *disp = NULL;
 
-    __glvndPthreadFuncs.mutex_lock(&displayListLock);
     glvnd_list_for_each_entry(disp, &displayList, entry) {
         if (dpy == (EGLDisplay) disp) {
             __glvndPthreadFuncs.mutex_unlock(&displayListLock);
             return disp;
         }
     }
-    __glvndPthreadFuncs.mutex_unlock(&displayListLock);
+
     // Libglvnd should never pass an invalid EGLDisplay handle to a vendor
     // library.
     printf("Invalid EGLDisplay %p\n", dpy);
     abort();
+}
+
+static DummyEGLDisplay *LookupEGLDisplay(EGLDisplay dpy)
+{
+    DummyEGLDisplay *disp = NULL;
+
+    __glvndPthreadFuncs.mutex_lock(&displayListLock);
+    disp = LookupEGLDisplayLocked(dpy);
+    __glvndPthreadFuncs.mutex_unlock(&displayListLock);
+
+    return disp;
 }
 
 static EGLDeviceEXT GetEGLDevice(EGLint index)
@@ -200,6 +203,37 @@ static EGLDisplay dummyGetPlatformDisplay(EGLenum platform, void *native_display
     DummyEGLDisplay *disp = NULL;
     EGLDeviceEXT device = EGL_NO_DEVICE_EXT;
 
+    EGLBoolean trackReferences = EGL_FALSE;
+    EGLBoolean privateDisplay = EGL_FALSE;
+
+    EGLAttrib *attribs;
+    int attribCount = 0;
+    int i;
+
+    // Make a copy of the attribute list, and remove any attributes that are
+    // common to all platforms.
+    if (attrib_list != NULL) {
+        for (attribCount = 0; attrib_list[attribCount] != EGL_NONE; attribCount += 2) {
+        }
+    }
+    attribCount++;
+    attribs = alloca(attribCount * sizeof(EGLAttrib));
+
+    attribCount = 0;
+    if (attrib_list != NULL) {
+        for (i=0; attrib_list[i] != EGL_NONE; i += 2) {
+            if (attrib_list[i] == EGL_TRACK_REFERENCES_KHR) {
+                trackReferences = (attrib_list[i + 1] != 0);
+            } else if (attrib_list[i] == EGL_PRIVATE_DISPLAY_EXT) {
+                privateDisplay = (attrib_list[i + 1] != 0);
+            } else {
+                attribs[attribCount++] = attrib_list[i];
+                attribs[attribCount++] = attrib_list[i + 1];
+            }
+        }
+    }
+    attribs[attribCount] = EGL_NONE;
+
     if (platform == EGL_NONE) {
         if (native_display != EGL_DEFAULT_DISPLAY) {
             // If the native display is not EGL_DEFAULT_DISPLAY, then libEGL
@@ -221,17 +255,14 @@ static EGLDisplay dummyGetPlatformDisplay(EGLenum platform, void *native_display
             // find the same dispaly below.
             native_display = NULL;
 
-            if (attrib_list != NULL) {
-                int i;
-                for (i=0; attrib_list[i] != EGL_NONE; i += 2) {
-                    if (attrib_list[i] == EGL_DEVICE_INDEX) {
-                        EGLint index = (EGLint) attrib_list[i + 1];
-                        assert(index >= 0 && index < deviceCount);
-                        device = GetEGLDevice(index);
-                    } else {
-                        printf("Invalid attribute 0x%04llx\n", (unsigned long long) attrib_list[i]);
-                        abort();
-                    }
+            for (i=0; attribs[i] != EGL_NONE; i += 2) {
+                if (attribs[i] == EGL_DEVICE_INDEX) {
+                    EGLint index = (EGLint) attribs[i + 1];
+                    assert(index >= 0 && index < deviceCount);
+                    device = GetEGLDevice(index);
+                } else {
+                    printf("Invalid attribute 0x%04llx\n", (unsigned long long) attribs[i]);
+                    abort();
                 }
             }
         }
@@ -251,19 +282,30 @@ static EGLDisplay dummyGetPlatformDisplay(EGLenum platform, void *native_display
     }
 
     __glvndPthreadFuncs.mutex_lock(&displayListLock);
-    glvnd_list_for_each_entry(disp, &displayList, entry) {
-        if (disp->platform == platform && disp->native_display == native_display && disp->device == device) {
-            __glvndPthreadFuncs.mutex_unlock(&displayListLock);
-            return disp;
+
+    if (!privateDisplay) {
+        glvnd_list_for_each_entry(disp, &displayList, entry) {
+            if (disp->platform == platform
+                    && disp->native_display == native_display
+                    && disp->device == device
+                    && disp->trackReferences == trackReferences
+                    && !disp->privateDisplay) {
+                __glvndPthreadFuncs.mutex_unlock(&displayListLock);
+                return disp;
+            }
         }
     }
 
     // Create a new DummyEGLDisplay structure.
     disp = (DummyEGLDisplay *) calloc(1, sizeof(DummyEGLDisplay));
+    disp->vendorName = DUMMY_VENDOR_NAME;
     disp->platform = platform;
     disp->native_display = native_display;
     disp->device = device;
+    disp->trackReferences = trackReferences;
+    disp->privateDisplay = privateDisplay;
     glvnd_list_append(&disp->entry, &displayList);
+
     __glvndPthreadFuncs.mutex_unlock(&displayListLock);
     return disp;
 }
@@ -282,8 +324,16 @@ static EGLBoolean CommonDisplayStub(EGLDisplay dpy)
 static EGLBoolean EGLAPIENTRY dummy_eglInitialize(EGLDisplay dpy,
         EGLint *major, EGLint *minor)
 {
+    DummyEGLDisplay *disp;
+
     CommonEntrypoint();
-    LookupEGLDisplay(dpy);
+
+    __glvndPthreadFuncs.mutex_lock(&displayListLock);
+
+    disp = LookupEGLDisplayLocked(dpy);
+    disp->initializeCount++;
+
+    __glvndPthreadFuncs.mutex_unlock(&displayListLock);
 
     *major = 1;
     *minor = 5;
@@ -292,8 +342,15 @@ static EGLBoolean EGLAPIENTRY dummy_eglInitialize(EGLDisplay dpy,
 
 static EGLBoolean EGLAPIENTRY dummy_eglTerminate(EGLDisplay dpy)
 {
+    DummyEGLDisplay *disp;
+
     CommonEntrypoint();
-    LookupEGLDisplay(dpy);
+
+    disp = LookupEGLDisplayLocked(dpy);
+    disp->terminateCount++;
+
+    __glvndPthreadFuncs.mutex_unlock(&displayListLock);
+
     return EGL_TRUE;
 }
 
@@ -571,6 +628,9 @@ static EGLBoolean EGLAPIENTRY dummy_eglQueryDisplayAttribEXT(EGLDisplay dpy, EGL
     if (attribute == EGL_DEVICE_EXT) {
         *value = (EGLAttrib) disp->device;
         return EGL_TRUE;
+    } else if (attribute == EGL_TRACK_REFERENCES_KHR) {
+        *value = (EGLAttrib) disp->trackReferences;
+        return EGL_TRUE;
     } else {
         SetLastError("eglQueryDisplayAttribEXT", disp->label, EGL_BAD_ATTRIBUTE);
         return EGL_FALSE;
@@ -636,6 +696,29 @@ static EGLint EGLAPIENTRY dummy_eglLabelObjectKHR(EGLDisplay dpy,
         DummyEGLDisplay *disp = LookupEGLDisplay(dpy);
         disp->label = label;
     }
+    return EGL_SUCCESS;
+}
+
+static EGLBoolean EGLAPIENTRY dummy_eglDestroyDisplayEXT(EGLDisplay dpy)
+{
+    DummyEGLDisplay *disp;
+
+    CommonEntrypoint();
+
+    disp = LookupEGLDisplay(dpy);
+    if (!disp->privateDisplay) {
+        // This should never happen, because libglvnd checks the
+        // EGL_PRIVATE_DISPLAY_EXT flag.
+        printf("ERROR: eglDestroyDisplayEXT called with non-private EGLDisplay\n");
+        abort();
+    }
+
+    // Note that we don't actually free the display in the dummy library. We
+    // can use eglTestDispatchDisplay to check whether libglvnd has freed the
+    // display, so there's no need to duplicate all of libglvnd's logic about
+    // when it's safe to delete the display.
+    disp->deleted = EGL_TRUE;
+
     return EGL_SUCCESS;
 }
 
@@ -878,6 +961,7 @@ static const struct {
     PROC_ENTRY(eglDebugMessageControlKHR),
     PROC_ENTRY(eglQueryDebugKHR),
     PROC_ENTRY(eglLabelObjectKHR),
+    PROC_ENTRY(eglDestroyDisplayEXT),
 
     PROC_ENTRY(glGetString),
 #undef PROC_ENTRY

@@ -51,7 +51,6 @@ typedef struct __EGLdispatchThreadStateRec {
     EGLSurface currentDraw;
     EGLSurface currentRead;
     EGLContext currentContext;
-    __EGLvendorInfo *currentVendor;
 
     struct glvnd_list entry;
 } __EGLdispatchThreadState;

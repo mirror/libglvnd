@@ -92,8 +92,8 @@ EGL_FUNCTIONS = (
     _eglCore("eglSwapBuffers",                       "display"),
     _eglCore("eglWaitGL",                            "current", retval="EGL_TRUE"),
     _eglCore("eglWaitNative",                        "current", retval="EGL_TRUE"),
-    _eglCore("eglTerminate",                         "display"),
-    _eglCore("eglInitialize",                        "display"),
+    _eglCore("eglTerminate",                         "custom"),
+    _eglCore("eglInitialize",                        "custom"),
 
     _eglCore("eglGetCurrentDisplay",                 "custom"),
     _eglCore("eglGetCurrentSurface",                 "custom"),
@@ -152,5 +152,8 @@ EGL_FUNCTIONS = (
     _eglExt("eglDebugMessageControlKHR",            "custom"),
     _eglExt("eglQueryDebugKHR",                     "custom"),
     _eglExt("eglLabelObjectKHR",                    "custom"),
+
+    # EGL_EXT_display_alloc
+    _eglExt("eglDestroyDisplayEXT",                 "custom"),
 )
 

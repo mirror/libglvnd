@@ -62,6 +62,7 @@ static const char *SUPPORTED_CLIENT_EXTENSIONS =
     " EGL_EXT_device_base"
     " EGL_EXT_device_enumeration"
     " EGL_EXT_device_query"
+    " EGL_EXT_display_alloc"
     " EGL_EXT_platform_device"
 
     // FIXME: Include the other platform extensions here to make testing
@@ -112,6 +113,14 @@ void __eglEntrypointCommon(void)
 {
     __eglThreadInitialize();
     __eglSetError(EGL_SUCCESS);
+}
+
+void __eglCheckDeleteDisplay(__EGLdisplayInfo *dpyInfo)
+{
+    if (dpyInfo->deleted && dpyInfo->initCount == 0 && dpyInfo->currentCount == 0) {
+        HASH_DEL(__eglDisplayInfoHash, dpyInfo);
+        __eglFreeDisplayInfo(dpyInfo);
+    }
 }
 
 static EGLBoolean _eglPointerIsDereferencable(void *p)
@@ -267,6 +276,69 @@ static EGLenum GuessPlatformType(EGLNativeDisplayType display_id)
     return EGL_NONE;
 };
 
+/**
+ * Adds a display to the hashtable.
+ *
+ * This will also check to make sure that the new EGLDisplay doesn't conflict
+ * with an existing one.
+ */
+static EGLBoolean AddDisplay(__EGLdisplayInfo *dpyInfo,
+        EGLDisplay dpy, __EGLvendorInfo *vendor,
+        const char *funcName)
+{
+    __EGLdisplayInfo *found = NULL;
+
+    assert(dpyInfo != NULL);
+    assert(vendor != NULL);
+
+    // Query the EGL_TRACK_REFERENCES_KHR flag from the vendor, since the
+    // vendor knows what the default is supposed to be.
+    dpyInfo->trackReferences = EGL_FALSE;
+    if (vendor->supportsDisplayReference) {
+        EGLAttrib value = EGL_FALSE;
+        if (vendor->staticDispatch.queryDisplayAttrib(dpy, EGL_TRACK_REFERENCES_KHR, &value)) {
+            dpyInfo->trackReferences = (value != 0);
+        }
+    }
+
+    __glvndPthreadFuncs.rwlock_wrlock(&__eglDisplayInfoHashLock);
+
+    HASH_FIND_PTR(__eglDisplayInfoHash, &dpy, found);
+    if (found != NULL) {
+        // This EGLDisplay is already in the hashtable. Make sure it actually
+        // matches the new call. Right now, we only check to make sure that it
+        // came from the same vendor.
+        EGLBoolean matches = EGL_TRUE;
+
+        if (found->vendor != vendor) {
+            __eglReportError(EGL_BAD_ALLOC, funcName, __eglGetThreadLabel(),
+                    "Driver error: Two drivers returned the same EGLDisplay handle");
+            matches = EGL_FALSE;
+        }
+
+        if (dpyInfo->privateDisplay) {
+            // If EGL_PRIVATE_DISPLAY_EXT is set, then we're supposed to get a
+            // brand new EGLDisplay.
+            __eglReportError(EGL_BAD_ALLOC, funcName, __eglGetThreadLabel(),
+                    "Driver error: Driver returned existing EGLDisplay with EGL_PRIVATE_DISPLAY_EXT.");
+            matches = EGL_FALSE;
+        }
+
+        __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+
+        __eglFreeDisplayInfo(dpyInfo);
+        return matches;
+    }
+
+    // Fill in the EGLDisplay and vendor, and then add it to the table.
+    dpyInfo->dpy = dpy;
+    dpyInfo->vendor = vendor;
+    HASH_ADD_PTR(__eglDisplayInfoHash, dpy, dpyInfo);
+
+    __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+    return EGL_TRUE;
+}
+
 static EGLDisplay GetPlatformDisplayCommon(EGLenum platform,
         void *native_display, const EGLAttrib *attrib_list,
         const char *funcName)
@@ -275,6 +347,8 @@ static EGLDisplay GetPlatformDisplayCommon(EGLenum platform,
     EGLint errorCode = EGL_SUCCESS;
     EGLBoolean anyVendorSuccess = EGL_FALSE;
     struct glvnd_list *vendorList;
+    EGLDisplay result = EGL_NO_DISPLAY;
+    __EGLvendorInfo *vendor = NULL;
 
     vendorList = __eglLoadVendors();
     if (glvnd_list_is_empty(vendorList)) {
@@ -284,28 +358,42 @@ static EGLDisplay GetPlatformDisplayCommon(EGLenum platform,
         return EGL_NO_DISPLAY;
     }
 
+    // Allocate the __EGLdisplayInfo up front. We may not actually need it
+    // (since we might end up returning an existing EGLDisplay), but if the
+    // vendors' calls fail, then it's easy to clean up the __EGLdisplayInfo.
+    // If the vendor succeeds, but __eglAllocDisplayInfo fails, then we can't
+    // clean up the EGLDisplay.
+    dpyInfo = __eglAllocDisplayInfo();
+    if (dpyInfo == NULL) {
+        __eglReportError(EGL_BAD_ALLOC, funcName, __eglGetThreadLabel(),
+                "Out of memory");
+        return EGL_NO_DISPLAY;
+    }
+
+    if (attrib_list != NULL) {
+        int i;
+        for (i=0; attrib_list[i] != EGL_NONE; i += 2) {
+            if (attrib_list[i] == EGL_PRIVATE_DISPLAY_EXT) {
+                dpyInfo->privateDisplay = (attrib_list[i + 1] != 0);
+            }
+        }
+    }
+
     if (platform == EGL_PLATFORM_DEVICE_EXT
             && native_display != (void *) EGL_DEFAULT_DISPLAY) {
         EGLDeviceEXT dev = (EGLDeviceEXT) native_display;
-        EGLDisplay dpy;
 
-        __EGLvendorInfo *vendor = __eglGetVendorFromDevice(dev);
+        vendor = __eglGetVendorFromDevice(dev);
         if (vendor == NULL) {
             __eglReportError(EGL_BAD_PARAMETER, funcName, __eglGetThreadLabel(),
                     "Invalid EGLDevice handle %p", dev);
-            return EGL_NO_DISPLAY;
+            goto done;
         }
 
-        dpy = vendor->eglvc.getPlatformDisplay(platform, native_display, attrib_list);
-        if (dpy == EGL_NO_DISPLAY) {
-            return EGL_NO_DISPLAY;
-        }
-
-        dpyInfo = __eglAddDisplay(dpy, vendor);
-        if (dpyInfo == NULL) {
-            __eglReportCritical(EGL_BAD_ALLOC, funcName, __eglGetThreadLabel(),
-                    "Can't allocate display");
-            return EGL_NO_DISPLAY;
+        __eglSetLastVendor(vendor);
+        result = vendor->eglvc.getPlatformDisplay(platform, native_display, attrib_list);
+        if (result == EGL_NO_DISPLAY) {
+            goto done;
         }
     }
 
@@ -318,12 +406,10 @@ static EGLDisplay GetPlatformDisplayCommon(EGLenum platform,
     // one vendor library to report an error only for another vendor to
     // succeed. Maybe just require vendors to only use WARN or INFO level
     // messages, and then report an error later on based on the error code?
-    if (dpyInfo == NULL) {
-        __EGLvendorInfo *vendor;
+    if (result == EGL_NO_DISPLAY) {
         glvnd_list_for_each_entry(vendor, vendorList, entry) {
-            EGLDisplay dpy = vendor->eglvc.getPlatformDisplay(platform, native_display, attrib_list);
-            if (dpy != EGL_NO_DISPLAY) {
-                dpyInfo = __eglAddDisplay(dpy, vendor);
+            result = vendor->eglvc.getPlatformDisplay(platform, native_display, attrib_list);
+            if (result != EGL_NO_DISPLAY) {
                 break;
             } else {
                 EGLint vendorError = vendor->staticDispatch.getError();
@@ -335,25 +421,37 @@ static EGLDisplay GetPlatformDisplayCommon(EGLenum platform,
             }
         }
     }
-    if (dpyInfo != NULL) {
-        // We got a valid EGLDisplay, so the function succeeded.
-        __eglSetError(EGL_SUCCESS);
-        return dpyInfo->dpy;
+
+done:
+    if (result != EGL_NO_DISPLAY) {
+        // We got an EGLDisplay, so add it to the hashtable.
+        if (AddDisplay(dpyInfo, result, vendor, funcName)) {
+            __eglSetError(EGL_SUCCESS);
+        } else {
+            // The EGLDisplay handle is already in the hashtable, and something
+            // doesn't match about it. AddDisplay will already have reported an
+            // error.
+            result = EGL_NO_DISPLAY;
+        }
     } else {
+        __eglFreeDisplayInfo(dpyInfo);
+
         if (anyVendorSuccess) {
             // We didn't get an EGLDisplay, but at least one vendor library
             // returned an error code of EGL_SUCCESS. Assume that the
             // parameters are valid, and that the display was unavailable for
             // some other reason.
             __eglSetError(EGL_SUCCESS);
-        } else {
-            // Every vendor library returned an error code, so return one of
-            // them to the application.
+        } else if (errorCode != EGL_SUCCESS) {
+            // Every vendor library returned an error code and we haven't
+            // already reported an error, so return one of them to the
+            // application.
             __eglReportError(errorCode, funcName, __eglGetThreadLabel(),
                     "Could not create EGLDisplay");
         }
-        return EGL_NO_DISPLAY;
     }
+
+    return result;
 }
 
 PUBLIC EGLDisplay EGLAPIENTRY eglGetDisplay(EGLNativeDisplayType display_id)
@@ -459,6 +557,111 @@ EGLDisplay EGLAPIENTRY eglGetPlatformDisplayEXT(EGLenum platform, void *native_d
     }
 }
 
+PUBLIC EGLBoolean EGLAPIENTRY eglInitialize(EGLDisplay dpy, EGLint *major, EGLint *minor)
+{
+    __EGLdisplayInfo *dpyInfo = NULL;
+
+    __eglEntrypointCommon();
+
+    __glvndPthreadFuncs.rwlock_wrlock(&__eglDisplayInfoHashLock);
+    HASH_FIND_PTR(__eglDisplayInfoHash, &dpy, dpyInfo);
+    if (dpyInfo == NULL) {
+        __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+        __eglReportError(EGL_BAD_DISPLAY, "eglInitialize", NULL,
+                "Invalid display %p", dpy);
+        return EGL_FALSE;
+    }
+
+    if (dpyInfo->initCount == 0) {
+        __eglSetLastVendor(dpyInfo->vendor);
+        if (!dpyInfo->vendor->staticDispatch.initialize(dpy, &dpyInfo->major, &dpyInfo->minor)) {
+            __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+            return EGL_FALSE;
+        }
+        dpyInfo->initCount = 1;
+    } else if (dpyInfo->trackReferences) {
+        dpyInfo->initCount++;
+    }
+
+    if (major != NULL) {
+        *major = dpyInfo->major;
+    }
+    if (minor != NULL) {
+        *minor = dpyInfo->minor;
+    }
+
+    __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+    return EGL_TRUE;
+}
+
+PUBLIC EGLBoolean EGLAPIENTRY eglTerminate(EGLDisplay dpy)
+{
+    __EGLdisplayInfo *dpyInfo = NULL;
+
+    __eglEntrypointCommon();
+
+    __glvndPthreadFuncs.rwlock_wrlock(&__eglDisplayInfoHashLock);
+    HASH_FIND_PTR(__eglDisplayInfoHash, &dpy, dpyInfo);
+    if (dpyInfo == NULL) {
+        __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+        __eglReportError(EGL_BAD_DISPLAY, "eglTerminate", NULL,
+                "Invalid display %p", dpy);
+        return EGL_FALSE;
+    }
+
+    if (dpyInfo->initCount == 1) {
+        __eglSetLastVendor(dpyInfo->vendor);
+        if (!dpyInfo->vendor->staticDispatch.terminate(dpy)) {
+            __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+            return EGL_FALSE;
+        }
+        dpyInfo->initCount--;
+        __eglCheckDeleteDisplay(dpyInfo);
+    } else if (dpyInfo->initCount > 1) {
+        dpyInfo->initCount--;
+    }
+
+    __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+    return EGL_TRUE;
+}
+
+EGLBoolean EGLAPIENTRY eglDestroyDisplayEXT(EGLDisplay dpy)
+{
+    __EGLdisplayInfo *dpyInfo = NULL;
+
+    __eglEntrypointCommon();
+
+    __glvndPthreadFuncs.rwlock_wrlock(&__eglDisplayInfoHashLock);
+    HASH_FIND_PTR(__eglDisplayInfoHash, &dpy, dpyInfo);
+    if (dpyInfo == NULL) {
+        __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+        __eglReportError(EGL_BAD_DISPLAY, "eglDestroyDisplayEXT", NULL,
+                "Invalid display %p", dpy);
+        return EGL_FALSE;
+    }
+
+    if (!dpyInfo->privateDisplay) {
+        __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+        __eglReportError(EGL_BAD_ACCESS, "eglDestroyDisplayEXT", NULL,
+                "EGLDisplay %p was not created with EGL_PRIVATE_DISPLAY_EXT set.", dpy);
+        return EGL_FALSE;
+    }
+
+    if (!dpyInfo->deleted) {
+        __eglSetLastVendor(dpyInfo->vendor);
+        if (!dpyInfo->vendor->staticDispatch.destroyDisplay(dpy)) {
+            __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+            return EGL_FALSE;
+        }
+
+        dpyInfo->deleted = EGL_TRUE;
+        __eglCheckDeleteDisplay(dpyInfo);
+    }
+
+    __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+    return EGL_TRUE;
+}
+
 PUBLIC EGLBoolean EGLAPIENTRY eglBindAPI(EGLenum api)
 {
     EGLBoolean supported = EGL_FALSE;
@@ -547,8 +750,8 @@ static EGLBoolean InternalLoseCurrent(void)
         return EGL_TRUE;
     }
 
-    __eglSetLastVendor(apiState->currentVendor);
-    ret = apiState->currentVendor->staticDispatch.makeCurrent(
+    __eglSetLastVendor(apiState->currentDisplay->vendor);
+    ret = apiState->currentDisplay->vendor->staticDispatch.makeCurrent(
             apiState->currentDisplay->dpy,
             EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     if (!ret) {
@@ -580,8 +783,6 @@ static EGLBoolean InternalMakeCurrentVendor(
         __EGLvendorInfo *vendor)
 {
     EGLBoolean ret;
-
-    assert(apiState->currentVendor == vendor);
 
     __eglSetLastVendor(dpy->vendor);
     ret = dpy->vendor->staticDispatch.makeCurrent(dpy->dpy, draw, read, context);
@@ -628,7 +829,6 @@ static EGLBoolean InternalMakeCurrentDispatch(
     );
 
     if (ret) {
-        apiState->currentVendor = vendor;
         ret = InternalMakeCurrentVendor(dpy, draw, read, context,
                 apiState, vendor);
         if (!ret) {
@@ -656,15 +856,6 @@ PUBLIC EGLBoolean EGLAPIENTRY eglMakeCurrent(EGLDisplay dpy,
 
     __eglEntrypointCommon();
 
-    // According to the EGL spec, the display handle must be valid, even if
-    // the context is NULL.
-    newDpy = __eglLookupDisplay(dpy);
-    if (newDpy == NULL) {
-        __eglReportError(EGL_BAD_DISPLAY, "eglMakeCurrent", NULL,
-                "Invalid display %p", dpy);
-        return EGL_FALSE;
-    }
-
     if (context == EGL_NO_CONTEXT && (draw != EGL_NO_SURFACE || read != EGL_NO_SURFACE)) {
         __eglReportError(EGL_BAD_MATCH, "eglMakeCurrent", NULL,
                 "Got an EGLSurface but no EGLContext");
@@ -683,7 +874,7 @@ PUBLIC EGLBoolean EGLAPIENTRY eglMakeCurrent(EGLDisplay dpy,
         }
 
         apiState = (__EGLdispatchThreadState *) glas;
-        oldVendor = apiState->currentVendor;
+        oldVendor = apiState->currentDisplay->vendor;
         oldDpy = apiState->currentDisplay;
         oldDraw = apiState->currentDraw;
         oldRead = apiState->currentRead;
@@ -713,11 +904,30 @@ PUBLIC EGLBoolean EGLAPIENTRY eglMakeCurrent(EGLDisplay dpy,
         oldContext = EGL_NO_CONTEXT;
     }
 
+    __glvndPthreadFuncs.rwlock_wrlock(&__eglDisplayInfoHashLock);
+
+    // According to the EGL spec, the display handle must be valid, even if
+    // the context is NULL.
+    HASH_FIND_PTR(__eglDisplayInfoHash, &dpy, newDpy);
+    if (newDpy == NULL) {
+        __eglReportError(EGL_BAD_DISPLAY, "eglMakeCurrent", NULL,
+                "Invalid display %p", dpy);
+        __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+        return EGL_FALSE;
+    }
+
     if (context != EGL_NO_CONTEXT) {
         newVendor = newDpy->vendor;
+        // Increment the currentCount for the new display here. That way, we
+        // can unlock the EGLDisplay hashtable, but still ensure that the
+        // __EGLdisplayInfo doesn't get deleted by another thread.
+        newDpy->currentCount++;
     } else {
         newVendor = NULL;
+        newDpy = NULL;
     }
+
+    __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
 
     if (oldVendor == newVendor) {
         /*
@@ -780,6 +990,30 @@ PUBLIC EGLBoolean EGLAPIENTRY eglMakeCurrent(EGLDisplay dpy,
         }
     }
 
+    __glvndPthreadFuncs.rwlock_wrlock(&__eglDisplayInfoHashLock);
+
+    // Update the current counts for the old and new displays
+    apiState = __eglGetCurrentAPIState();
+    if (apiState != NULL && apiState->currentDisplay != NULL) {
+        // Increment the current count for whatever wound up being the new
+        // current display. If this is the same as the old display, then that's
+        // fine, because we decrement oldDpy's currentCount below.
+        apiState->currentDisplay->currentCount++;
+    }
+    if (newDpy != NULL) {
+        // Decrement the currentCount for newDpy, since we incremented it
+        // above.
+        assert(newDpy->currentCount > 0);
+        newDpy->currentCount--;
+        __eglCheckDeleteDisplay(newDpy);
+    }
+    if (oldDpy != NULL) {
+        assert(oldDpy->currentCount > 0);
+        oldDpy->currentCount--;
+        __eglCheckDeleteDisplay(oldDpy);
+    }
+
+    __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
     return ret;
 }
 
@@ -793,13 +1027,23 @@ PUBLIC EGLBoolean EGLAPIENTRY eglReleaseThread(void)
         __EGLvendorInfo *vendor;
 
         if (apiState != NULL) {
-            currentVendor = apiState->currentVendor;
+            currentVendor = apiState->currentDisplay->vendor;
             if (!currentVendor->staticDispatch.releaseThread()) {
                 threadState->lastVendor = currentVendor;
                 return EGL_FALSE;
             }
 
             __glDispatchLoseCurrent();
+
+            if (apiState->currentDisplay != NULL) {
+                __glvndPthreadFuncs.rwlock_wrlock(&__eglDisplayInfoHashLock);
+                assert(apiState->currentDisplay->currentCount > 0);
+                apiState->currentDisplay->currentCount--;
+                __eglCheckDeleteDisplay(apiState->currentDisplay);
+                apiState->currentDisplay = NULL;
+                __glvndPthreadFuncs.rwlock_unlock(&__eglDisplayInfoHashLock);
+            }
+
             __eglDestroyAPIState(apiState);
         }
 
@@ -944,14 +1188,14 @@ PUBLIC const char *EGLAPIENTRY eglQueryString(EGLDisplay dpy, EGLint name)
             return NULL;
         }
     } else {
-        __EGLdisplayInfo *dpyInfo = __eglLookupDisplay(dpy);
-        if (dpyInfo == NULL) {
+        __EGLvendorInfo *vendor = __eglGetVendorFromDisplay(dpy);
+        if (vendor == NULL) {
             __eglReportError(EGL_BAD_DISPLAY, "eglQueryString", NULL,
                     "Invalid display %p", dpy);
             return NULL;
         }
-        __eglSetLastVendor(dpyInfo->vendor);
-        return dpyInfo->vendor->staticDispatch.queryString(dpy, name);
+        __eglSetLastVendor(vendor);
+        return vendor->staticDispatch.queryString(dpy, name);
     }
 }
 

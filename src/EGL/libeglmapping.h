@@ -42,7 +42,54 @@ typedef struct __EGLdisplayInfoRec {
      * The vendor that this display belongs to.
      */
     __EGLvendorInfo *vendor;
+
+    /**
+     * The number of threads that have this as the current display.
+     *
+     * Take the __eglDisplayInfoHashLock before touching this value.
+     */
+    unsigned int currentCount;
+
+    /**
+     * The number of times this display has been initialized.
+     *
+     * If \c trackReferences is EGL_FALSE, then this value is capped at 1.
+     */
+    unsigned int initCount;
+
+    /**
+     * The version number that the vendor returned from eglInitialize.
+     */
+    EGLint major;
+    EGLint minor;
+
+    /**
+     * The value of the EGL_TRACK_REFERENCES_KHR flag.
+     */
+    EGLBoolean trackReferences;
+
+    /**
+     * The value of the EGL_PRIVATE_DISPLAY_EXT.
+     */
+    EGLBoolean privateDisplay;
+
+    /**
+     * If this is EGL_TRUE, then this display has been marked for deletion.
+     */
+    EGLBoolean deleted;
+
+    UT_hash_handle hh;
 } __EGLdisplayInfo;
+
+/**
+ * A hashtable that maps EGLDisplay handles to __EGLdisplayInfo structs.
+ */
+extern __EGLdisplayInfo *__eglDisplayInfoHash;
+
+/**
+ * A lock to protect access to __eglDisplayInfoHash.
+ */
+extern glvnd_rwlock_t __eglDisplayInfoHashLock;
 
 void __eglThreadInitialize(void);
 
@@ -58,28 +105,25 @@ void __eglMappingInit(void);
 void __eglMappingTeardown(EGLBoolean doReset);
 
 /*!
- * Looks up the __EGLdisplayInfo structure for a display. If the display does
- * not exist, then this returns NULL.
+ * Allocates and initializes a __EGLdisplayInfo struct.
+ *
+ * The caller must fill in the EGLDisplay handle and the vendor.
  */
-__EGLdisplayInfo *__eglLookupDisplay(EGLDisplay dpy);
+__EGLdisplayInfo *__eglAllocDisplayInfo(void);
 
 /*!
- * Adds an EGLDisplay to the display hashtable.
- *
- * If \p dpy is not already in the table, then this will create a new
- * __EGLdisplayInfo struct for it and add it to the table.
- *
- * If \p dpy is already in the table, then it will return the existing
- * __EGLdisplayInfo struct for it.
+ * Frees a __EGLdisplayInfo struct.
  */
-__EGLdisplayInfo *__eglAddDisplay(EGLDisplay dpy, __EGLvendorInfo *vendor);
-
-/*!
- * Frees the __EGLdisplayInfo structure for a display, if one exists.
- */
-void __eglFreeDisplay(EGLDisplay dpy);
+void __eglFreeDisplayInfo(__EGLdisplayInfo *dpyInfo);
 
 __EGLvendorInfo *__eglGetVendorFromDisplay(EGLDisplay dpy);
+
+/*!
+ * Checks if a display should be delted, and if so, frees it.
+ *
+ * The caller must be holding __eglDisplayInfoHashLock before calling this.
+ */
+void __eglCheckDeleteDisplay(__EGLdisplayInfo *dpyInfo);
 
 /*!
  * Looks up a dispatch function.
