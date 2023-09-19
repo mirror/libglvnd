@@ -104,28 +104,27 @@ def generate_noop_array(functions):
     text = "#ifdef MAPI_TMP_NOOP_ARRAY\n"
     text += "#ifdef DEBUG\n\n"
 
-    for func in functions:
-        text += "static {f.rt} APIENTRY noop{f.basename}({f.decArgs})\n".format(f=func)
-        text += "{\n"
-        if (len(func.args) > 0):
-            text += "  "
-            for arg in func.args:
-                text += " (void) {a.name};".format(a=arg)
-            text += "\n"
-        text += "   noop_warn(\"{f.name}\");\n".format(f=func)
-        if (func.hasReturn()):
-            text += "   return ({f.rt}) 0;\n".format(f=func)
-        text += "}\n\n"
+    tableSize = len(functions) + genCommon.MAPI_TABLE_NUM_DYNAMIC
+    for i in range(tableSize):
+        text += "static int APIENTRY noop_stub_{i}(void) {{ return noop_warn({i}); }}\n".format(i=i)
 
     text += "const mapi_func table_noop_array[] = {\n"
-    for func in functions:
-        text += "   (mapi_func) noop{f.basename},\n".format(f=func)
-    for i in range(genCommon.MAPI_TABLE_NUM_DYNAMIC - 1):
-        text += "   (mapi_func) noop_generic,\n"
-    text += "   (mapi_func) noop_generic\n"
+    for i in range(tableSize - 1):
+        text += "   (mapi_func) noop_stub_%d,\n" % (i,)
+    text += "   (mapi_func) noop_stub_%d\n" % (tableSize - 1,)
     text += "};\n\n"
-    text += "#else /* DEBUG */\n\n"
-    text += "const mapi_func table_noop_array[] = {\n"
+
+    text += r"""
+#else /* DEBUG */
+
+static int
+noop_generic(void)
+{
+    return noop_warn(-1);
+}
+
+const mapi_func table_noop_array[] = {
+"""
     for i in range(len(functions) + genCommon.MAPI_TABLE_NUM_DYNAMIC - 1):
         text += "   (mapi_func) noop_generic,\n"
     text += "   (mapi_func) noop_generic\n"
