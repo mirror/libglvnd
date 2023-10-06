@@ -104,6 +104,11 @@ enum {
      * Used for stubs on LOONGARCH/loongarch64.
      */
     __GLDISPATCH_STUB_LOONGARCH64,
+
+    /*!
+     * Used for stubs on RISC-V RV64 systems.
+     */
+    __GLDISPATCH_STUB_RISCV64,
 };
 
 /*!

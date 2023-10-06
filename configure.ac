@@ -169,6 +169,9 @@ if test "x$enable_asm" = xyes; then
     loongarch64)
         asm_arch=loongarch64
 	;;
+    riscv64)
+        asm_arch=riscv64
+	;;
     esac
 
     case "$asm_arch" in
@@ -195,6 +198,10 @@ if test "x$enable_asm" = xyes; then
     loongarch64)
         DEFINES="$DEFINES -DUSE_LOONGARCH64_ASM"
         AC_MSG_RESULT([yes, loongarch64])
+        ;;
+    riscv64)
+        DEFINES="$DEFINES -DUSE_RISCV64_ASM"
+        AC_MSG_RESULT([yes, riscv64])
         ;;
     *)
         AC_MSG_RESULT([no, platform '$host_cpu' not supported])
@@ -276,6 +283,10 @@ xloongarch64)
     # For loongarch64, only the TSD stubs have been implemented yet.
     gldispatch_entry_type=loongarch64_tsd
     ;;
+xriscv64)
+    # For riscv64, only the TSD stubs have been implemented yet.
+    gldispatch_entry_type=riscv64_tsd
+    ;;
 *)
     # The C stubs will work with either TLS or TSD.
     gldispatch_entry_type=pure_c
@@ -326,6 +337,7 @@ AM_CONDITIONAL([GLDISPATCH_TYPE_PPC64_TSD], [test "x$gldispatch_entry_type" = "x
 AM_CONDITIONAL([GLDISPATCH_TYPE_ARMV7_TSD], [test "x$gldispatch_entry_type" = "xarmv7_tsd"])
 AM_CONDITIONAL([GLDISPATCH_TYPE_AARCH64_TSD], [test "x$gldispatch_entry_type" = "xaarch64_tsd"])
 AM_CONDITIONAL([GLDISPATCH_TYPE_LOONGARCH64_TSD], [test "x$gldispatch_entry_type" = "xloongarch64_tsd"])
+AM_CONDITIONAL([GLDISPATCH_TYPE_RISCV64_TSD], [test "x$gldispatch_entry_type" = "xriscv64_tsd"])
 AM_CONDITIONAL([GLDISPATCH_TYPE_PURE_C], [test "x$gldispatch_entry_type" = "xpure_c"])
 
 AS_IF([test "x$gldispatch_entry_type" != "xpure_c"],
