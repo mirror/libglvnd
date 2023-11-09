@@ -220,6 +220,7 @@ if get_option('egl')
 
   foreach t : [['egldisplay', [], []],
                ['egldevice', [], []],
+               ['egldeviceerror', [], []],
                ['eglgetprocaddress', [], []],
                ['eglmakecurrent', [libOpenGL], [idep_utils_misc]],
                ['eglerror', [libOpenGL], []],

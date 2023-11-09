@@ -144,8 +144,29 @@ typedef EGLDeviceEXT (* pfn_eglTestReturnDevice) (EGLDisplay dpy, EGLint index);
 /**
  * Changes the number of EGLDeviceEXT handles that the dummy library exposes.
  *
+ * This is equivalent to calling DummyForceQueryDevicesError with the same
+ * value for both counts.
+ *
  * This function has to be looked up using dlsym, not eglGetProcAddress.
  */
 typedef void (* pfn_DummySetDeviceCount) (EGLint count);
+
+/**
+ * Controls what the vendor's eglQueryDevicesEXT implementation returns.
+ *
+ * The device counts can be -1 to cause eglQueryDevicesEXT to fail. A value >=
+ * zero will cause eglQueryDevicesEXT to return success with that many devices.
+ *
+ * This function has to be looked up using dlsym, not eglGetProcAddress.
+ *
+ * \param num_count The device count to return when just fetching the device
+ *      count (that is, when devices == NULL). If this is -1, then fail with
+ *      the error code \p error.
+ * \param num_get The device count to return when fetching the EGLDeviceEXT
+ *      handles (that is, when devices != NULL). If this is -1, then fail with
+ *      the error code \p error.
+ * \param error The error code to return when simulating a failure.
+ */
+typedef void (* pfn_DummyForceQueryDevicesError) (EGLint num_count, EGLint num_get, EGLint error);
 
 #endif // EGL_DUMMY_H

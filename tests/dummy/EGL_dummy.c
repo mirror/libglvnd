@@ -94,7 +94,10 @@ static EGLBoolean debugCallbackEnabled = EGL_TRUE;
 // The EGLDeviceEXT handle values have to be pointers, so just use the
 // address of an array element for each EGLDeviceEXT handle.
 static const char EGL_DEVICE_HANDLES[DUMMY_EGL_MAX_DEVICE_COUNT];
-static EGLint deviceCount = DUMMY_EGL_DEVICE_COUNT;
+
+static EGLint forceQueryDeviceNumCount = DUMMY_EGL_DEVICE_COUNT;
+static EGLint forceQueryDeviceNumGet = DUMMY_EGL_DEVICE_COUNT;
+static EGLint forceQueryDeviceFailError = EGL_SUCCESS;
 
 static DummyThreadState *GetThreadState(void)
 {
@@ -176,7 +179,7 @@ static EGLDeviceEXT GetEGLDevice(EGLint index)
 static EGLBoolean IsEGLDeviceValid(EGLDeviceEXT dev)
 {
     int i;
-    for (i=0; i<deviceCount; i++) {
+    for (i=0; i<DUMMY_EGL_MAX_DEVICE_COUNT; i++) {
         if (dev == GetEGLDevice(i)) {
             return EGL_TRUE;
         }
@@ -226,7 +229,7 @@ static EGLDisplay dummyGetPlatformDisplay(EGLenum platform, void *native_display
                 for (i=0; attrib_list[i] != EGL_NONE; i += 2) {
                     if (attrib_list[i] == EGL_DEVICE_INDEX) {
                         EGLint index = (EGLint) attrib_list[i + 1];
-                        assert(index >= 0 && index < deviceCount);
+                        assert(index >= 0 && index < DUMMY_EGL_MAX_DEVICE_COUNT);
                         device = GetEGLDevice(index);
                     } else {
                         printf("Invalid attribute 0x%04llx\n", (unsigned long long) attrib_list[i]);
@@ -547,19 +550,25 @@ static EGLint EGLAPIENTRY dummy_eglGetError(void)
 static EGLBoolean EGLAPIENTRY dummy_eglQueryDevicesEXT(EGLint max_devices, EGLDeviceEXT *devices, EGLint *num_devices)
 {
     CommonEntrypoint();
+
     if (devices != NULL) {
         EGLint i;
-        if (max_devices != deviceCount) {
-            // libEGL should only every query the full list of devices.
-            printf("Wrong max_devices in eglQueryDevicesEXT: %d\n", max_devices);
-            abort();
+
+        if (forceQueryDeviceNumGet < 0) {
+            SetLastError("eglQueryDevicesEXT", NULL, forceQueryDeviceFailError);
+            return EGL_FALSE;
         }
-        *num_devices = deviceCount;
+
+        *num_devices = (forceQueryDeviceNumGet < max_devices) ? forceQueryDeviceNumGet : max_devices;
         for (i=0; i<*num_devices; i++) {
             devices[i] = GetEGLDevice(i);
         }
     } else {
-        *num_devices = deviceCount;
+        if (forceQueryDeviceNumCount < 0) {
+            SetLastError("eglQueryDevicesEXT", NULL, forceQueryDeviceFailError);
+            return EGL_FALSE;
+        }
+        *num_devices = forceQueryDeviceNumCount;
     }
     return EGL_TRUE;
 }
@@ -689,7 +698,7 @@ static void *dummy_eglTestDispatchCurrent(EGLint command, EGLAttrib param)
 
 static EGLDeviceEXT dummy_eglTestReturnDevice(EGLDisplay dpy, EGLint index)
 {
-    assert(index >= 0 && index < deviceCount);
+    assert(index >= 0 && index < DUMMY_EGL_MAX_DEVICE_COUNT);
     return GetEGLDevice(index);
 }
 
@@ -931,10 +940,19 @@ static EGLBoolean dummyGetSupportsAPI(EGLenum api)
     }
 }
 
+PUBLIC void DummyForceQueryDevicesError(EGLint num_count, EGLint num_get, EGLint error)
+{
+    assert(num_count <= DUMMY_EGL_MAX_DEVICE_COUNT);
+    assert(num_get <= DUMMY_EGL_MAX_DEVICE_COUNT);
+    forceQueryDeviceNumCount = num_count;
+    forceQueryDeviceNumGet = num_get;
+    forceQueryDeviceFailError = error;
+}
+
 PUBLIC void DummySetDeviceCount(EGLint count)
 {
     assert(count >= 0 && count <= DUMMY_EGL_MAX_DEVICE_COUNT);
-    deviceCount = count;
+    DummyForceQueryDevicesError(count, count, EGL_SUCCESS);
 }
 
 PUBLIC EGLBoolean

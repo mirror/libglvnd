@@ -86,6 +86,12 @@ void loadDummyVendorExtensions(void)
                 printf("Can't load DummySetDeviceCount from %s\n", filename);
                 abort();
             }
+            dummyFuncs[i].ForceQueryDevicesError = dlsym(dummyVendorHandles[i], "DummyForceQueryDevicesError");
+            if (dummyFuncs[i].ForceQueryDevicesError == NULL)
+            {
+                printf("Can't load DummyForceQueryDevicesError from %s\n", filename);
+                abort();
+            }
         }
     }
 }
