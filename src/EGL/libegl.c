@@ -963,9 +963,7 @@ static EGLBoolean QueryVendorDevices(__EGLvendorInfo *vendor, EGLint max_devices
     EGLint vendorCount = 0;
     EGLint i;
 
-    if (!vendor->supportsDevice) {
-        return EGL_TRUE;
-    }
+    assert(vendor->supportsDevice);
 
     if (!vendor->staticDispatch.queryDevicesEXT(0, NULL, &vendorCount)) {
         // Even if this vendor fails, we can still return the devices from any
@@ -983,8 +981,7 @@ static EGLBoolean QueryVendorDevices(__EGLvendorInfo *vendor, EGLint max_devices
     }
 
     vendorDevices = malloc(sizeof(EGLDeviceEXT) * vendorCount);
-    if (vendorDevices == NULL)
-    {
+    if (vendorDevices == NULL) {
         __eglReportCritical(EGL_BAD_ALLOC, "eglQueryDevicesEXT",
                 __eglGetThreadLabel(), "Out of memory allocating device list");
         return EGL_FALSE;
@@ -997,18 +994,15 @@ static EGLBoolean QueryVendorDevices(__EGLvendorInfo *vendor, EGLint max_devices
 
     // Add or update our mapping for all of the devices, and fill in the
     // caller's array.
-    for (i=0; i<vendorCount; i++)
-    {
-        if (!__eglAddDevice(vendorDevices[i], vendor))
-        {
+    for (i=0; i<vendorCount; i++) {
+        if (!__eglAddDevice(vendorDevices[i], vendor)) {
             __eglReportCritical(EGL_BAD_ALLOC, "eglQueryDevicesEXT",
                     __eglGetThreadLabel(), "Out of memory allocating device/vendor map");
             free(vendorDevices);
             return EGL_FALSE;
         }
 
-        if (*num_devices < max_devices)
-        {
+        if (*num_devices < max_devices) {
             devices[*num_devices] = vendorDevices[i];
             (*num_devices)++;
         }
@@ -1022,6 +1016,7 @@ EGLBoolean EGLAPIENTRY eglQueryDevicesEXT(EGLint max_devices,
 {
     struct glvnd_list *vendorList;
     __EGLvendorInfo *vendor;
+    EGLBoolean anyVendorSupported = EGL_FALSE;
 
     __eglEntrypointCommon();
 
@@ -1036,10 +1031,20 @@ EGLBoolean EGLAPIENTRY eglQueryDevicesEXT(EGLint max_devices,
     // Initialize num_devices. QueryVendorDevices will update it.
     *num_devices = 0;
     glvnd_list_for_each_entry(vendor, vendorList, entry) {
-        if (!QueryVendorDevices(vendor, max_devices, devices, num_devices)) {
-            return EGL_FALSE;
+        if (vendor->supportsDevice) {
+            anyVendorSupported = EGL_TRUE;
+            if (!QueryVendorDevices(vendor, max_devices, devices, num_devices)) {
+                return EGL_FALSE;
+            }
         }
     }
+
+    if (!anyVendorSupported) {
+        __eglReportError(EGL_BAD_PARAMETER, "eglQueryDevicesEXT", NULL,
+                "EGL_EXT_device_enumeration is not supported by any vendor");
+        return EGL_FALSE;
+    }
+
     return EGL_TRUE;
 }
 
