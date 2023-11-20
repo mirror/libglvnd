@@ -957,7 +957,8 @@ PUBLIC const char *EGLAPIENTRY eglQueryString(EGLDisplay dpy, EGLint name)
 }
 
 static EGLBoolean QueryVendorDevices(__EGLvendorInfo *vendor, EGLint max_devices,
-        EGLDeviceEXT *devices, EGLint *num_devices)
+        EGLDeviceEXT *devices, EGLint *num_devices,
+        EGLint *vendor_error)
 {
     EGLDeviceEXT *vendorDevices = NULL;
     EGLint vendorCount = 0;
@@ -968,6 +969,9 @@ static EGLBoolean QueryVendorDevices(__EGLvendorInfo *vendor, EGLint max_devices
     if (!vendor->staticDispatch.queryDevicesEXT(0, NULL, &vendorCount)) {
         // Even if this vendor fails, we can still return the devices from any
         // other vendors
+        if (*vendor_error == EGL_SUCCESS) {
+            *vendor_error = vendor->staticDispatch.getError();
+        }
         return EGL_TRUE;
     }
     if (vendorCount <= 0) {
@@ -989,6 +993,9 @@ static EGLBoolean QueryVendorDevices(__EGLvendorInfo *vendor, EGLint max_devices
 
     if (!vendor->staticDispatch.queryDevicesEXT(vendorCount, vendorDevices, &vendorCount)) {
         free(vendorDevices);
+        if (*vendor_error == EGL_SUCCESS) {
+            *vendor_error = vendor->staticDispatch.getError();
+        }
         return EGL_TRUE;
     }
 
@@ -1017,6 +1024,7 @@ EGLBoolean EGLAPIENTRY eglQueryDevicesEXT(EGLint max_devices,
     struct glvnd_list *vendorList;
     __EGLvendorInfo *vendor;
     EGLBoolean anyVendorSupported = EGL_FALSE;
+    EGLint vendorError = EGL_SUCCESS;
 
     __eglEntrypointCommon();
 
@@ -1033,7 +1041,7 @@ EGLBoolean EGLAPIENTRY eglQueryDevicesEXT(EGLint max_devices,
     glvnd_list_for_each_entry(vendor, vendorList, entry) {
         if (vendor->supportsDevice) {
             anyVendorSupported = EGL_TRUE;
-            if (!QueryVendorDevices(vendor, max_devices, devices, num_devices)) {
+            if (!QueryVendorDevices(vendor, max_devices, devices, num_devices, &vendorError)) {
                 return EGL_FALSE;
             }
         }
@@ -1042,6 +1050,19 @@ EGLBoolean EGLAPIENTRY eglQueryDevicesEXT(EGLint max_devices,
     if (!anyVendorSupported) {
         __eglReportError(EGL_BAD_PARAMETER, "eglQueryDevicesEXT", NULL,
                 "EGL_EXT_device_enumeration is not supported by any vendor");
+        return EGL_FALSE;
+    }
+
+    if (*num_devices == 0) {
+        // All vendor libraries either failed or "succeeded" but returned no
+        // devices.
+        if (vendorError != EGL_SUCCESS) {
+            __eglSetError(vendorError);
+        } else {
+            // We didn't get any devices, but we also didn't get an error code.
+            __eglReportError(EGL_BAD_ALLOC, "eglQueryDevicesEXT", NULL,
+                    "All vendors returned zero devices");
+        }
         return EGL_FALSE;
     }
 
