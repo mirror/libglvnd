@@ -961,60 +961,57 @@ static EGLBoolean QueryVendorDevices(__EGLvendorInfo *vendor, EGLint max_devices
         EGLint *vendor_error)
 {
     EGLDeviceEXT *vendorDevices = NULL;
+    EGLint vendorMax = 0;
     EGLint vendorCount = 0;
     EGLint i;
 
     assert(vendor->supportsDevice);
 
-    if (!vendor->staticDispatch.queryDevicesEXT(0, NULL, &vendorCount)) {
-        // Even if this vendor fails, we can still return the devices from any
-        // other vendors
+    if (devices != NULL) {
+        vendorMax = max_devices - *num_devices;
+        if (vendorMax <= 0) {
+            // We don't have room for any more EGLDeviceEXT handles, so just
+            // return.
+            return EGL_TRUE;
+        }
+
+        vendorDevices = devices + *num_devices;
+    }
+
+    if (!vendor->staticDispatch.queryDevicesEXT(vendorMax, vendorDevices, &vendorCount)) {
+        // Note that even if this vendor fails, we can still return the devices
+        // from any other vendors.
         if (*vendor_error == EGL_SUCCESS) {
             *vendor_error = vendor->staticDispatch.getError();
         }
         return EGL_TRUE;
     }
+
     if (vendorCount <= 0) {
+        // If the vendor library "succeeded" but doesn't return any devices,
+        // then just return.
         return EGL_TRUE;
     }
 
-    if (devices == NULL) {
-        // We're only getting the number of devices.
-        *num_devices += vendorCount;
-        return EGL_TRUE;
-    }
-
-    vendorDevices = malloc(sizeof(EGLDeviceEXT) * vendorCount);
-    if (vendorDevices == NULL) {
-        __eglReportCritical(EGL_BAD_ALLOC, "eglQueryDevicesEXT",
-                __eglGetThreadLabel(), "Out of memory allocating device list");
-        return EGL_FALSE;
-    }
-
-    if (!vendor->staticDispatch.queryDevicesEXT(vendorCount, vendorDevices, &vendorCount)) {
-        free(vendorDevices);
-        if (*vendor_error == EGL_SUCCESS) {
-            *vendor_error = vendor->staticDispatch.getError();
-        }
-        return EGL_TRUE;
-    }
-
-    // Add or update our mapping for all of the devices, and fill in the
-    // caller's array.
-    for (i=0; i<vendorCount; i++) {
-        if (!__eglAddDevice(vendorDevices[i], vendor)) {
-            __eglReportCritical(EGL_BAD_ALLOC, "eglQueryDevicesEXT",
-                    __eglGetThreadLabel(), "Out of memory allocating device/vendor map");
-            free(vendorDevices);
-            return EGL_FALSE;
+    if (devices != NULL) {
+        if (vendorCount > vendorMax) {
+            // This shouldn't happen. If it does, then it's a bug in the vendor
+            // library.
+            vendorCount = vendorMax;
         }
 
-        if (*num_devices < max_devices) {
-            devices[*num_devices] = vendorDevices[i];
-            (*num_devices)++;
+        // Add or update our mapping for which vendor owns the EGLDeviceEXT
+        // handles.
+        for (i=0; i<vendorCount; i++) {
+            if (!__eglAddDevice(vendorDevices[i], vendor)) {
+                __eglReportCritical(EGL_BAD_ALLOC, "eglQueryDevicesEXT",
+                        __eglGetThreadLabel(), "Out of memory allocating device/vendor map");
+                return EGL_FALSE;
+            }
         }
     }
-    free(vendorDevices);
+
+    *num_devices += vendorCount;
     return EGL_TRUE;
 }
 
