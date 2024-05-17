@@ -252,6 +252,10 @@ endif
 # them
 add_project_arguments('-DEGL_NO_X11', language : ['c'])
 
+if get_option('buildtype').startswith('debug')
+  add_project_arguments('-DDEBUG=1', language : ['c'])
+endif
+
 pkg = import('pkgconfig')
 
 subdir('include')

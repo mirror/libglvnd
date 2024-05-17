@@ -29,19 +29,15 @@
 #include <stdio.h>
 
 #include "table.h"
+#include "stub.h"
 #include "app_error_check.h"
 
-static void
-noop_warn(const char *name)
-{
-    glvndAppErrorCheckReportError("%s called without a current context\n", name);
-}
-
 static int
-noop_generic(void)
+noop_warn(int index)
 {
-   noop_warn("OpenGL function");
-   return 0;
+    const char *name = (index > 0) ? stub_get_name(index) : "OpenGL Function";
+    glvndAppErrorCheckReportError("%s called without a current context\n", name);
+    return 0;
 }
 
 /* define noop_array */
