@@ -25,6 +25,7 @@ subdir('util')
 subdir('generate')
 subdir('GLdispatch')
 subdir('OpenGL')
+subdir('app_profile')
 
 if get_option('egl')
   subdir('EGL')
@@ -46,3 +47,6 @@ if get_option('gles2')
   subdir('GLESv2')
 endif
 
+if with_vulkan
+  subdir('vulkanconfig')
+endif

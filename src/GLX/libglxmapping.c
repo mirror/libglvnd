@@ -41,6 +41,7 @@
 #include "glvnd_genentry.h"
 #include "trace.h"
 #include "winsys_dispatch.h"
+#include "app_profile.h"
 
 #include "lkdhash.h"
 
@@ -126,6 +127,33 @@ static const __GLXapiExports glxExportsTable = {
     .removeVendorDrawableMapping = __glXRemoveVendorDrawableMapping,
     .vendorFromDrawable = __glXVendorFromDrawable,
 };
+
+static GLVNDProfile *appProfile = NULL;
+static glvnd_once_t appProfileInitControl = GLVND_ONCE_INIT;
+
+static void LoadAppProfileOnce(void)
+{
+    int major, minor;
+    static const uintptr_t PROFILE_HINTS[] = {
+        GLVND_PROFILE_HINT_API_NAME, (uintptr_t) "GLX",
+        0
+    };
+
+    major = minor = -1;
+    glvndProfileGetVersion(&major, &minor);
+    if (major != PROFILE_VERSION_MAJOR) {
+        // The app profile library is a version that we don't support.
+        return;
+    }
+
+    appProfile = glvndProfileLoad(PROFILE_HINTS);
+}
+
+static void LoadAppProfile(void)
+{
+    __glvndPthreadFuncs.once(&appProfileInitControl, LoadAppProfileOnce);
+}
+
 
 /*!
  * Looks for a GLX dispatch function.
@@ -516,6 +544,70 @@ fail:
     return NULL;
 }
 
+static Bool TryGPUOffloadingVendor(__GLXdisplayInfo *dpyInfo, const char *vendorName, const GLubyte *deviceUUID)
+{
+    Bool *screensSupported;
+    __GLXvendorInfo *vendor;
+    int i;
+
+    vendor = __glXLookupVendorByName(vendorName);
+    if (vendor == NULL || vendor->glxvc->initOffloadVendor == NULL) {
+        return False;
+    }
+
+    screensSupported = alloca(sizeof(Bool) * ScreenCount(dpyInfo->dpy));
+    memset(screensSupported, 0, sizeof(Bool) * ScreenCount(dpyInfo->dpy));
+
+    if (!vendor->glxvc->initOffloadVendor(dpyInfo->dpy, deviceUUID, screensSupported)) {
+        return False;
+    }
+
+    // The vendor library supports offloading, so assign it to whichever
+    // screens it supports.
+    for (i=0; i<ScreenCount(dpyInfo->dpy); i++) {
+        if (screensSupported[i]) {
+            dpyInfo->vendors[i] = vendor;
+        }
+    }
+
+    return True;
+}
+
+static void CheckGPUOffloading(__GLXdisplayInfo *dpyInfo)
+{
+    int i, count;
+    const char **vendorNames;
+    const GLubyte **deviceUUIDs;
+
+    LoadAppProfile();
+
+    if (appProfile == NULL) {
+        return;
+    }
+
+    count = glvndProfileGetAttribute(appProfile, GLVND_PROFILE_ATTRIB_OFFLOAD_DEVICE_UUID, 0, NULL, NULL);
+    if (count <= 0) {
+        return;
+    }
+
+    deviceUUIDs = alloca(count * sizeof(const char *));
+    vendorNames = alloca(count * sizeof(const GLubyte *));
+    if (glvndProfileGetAttribute(appProfile, GLVND_PROFILE_ATTRIB_OFFLOAD_DEVICE_UUID,
+                count, NULL, (uintptr_t *) deviceUUIDs) != count) {
+        return;
+    }
+    if (glvndProfileGetAttribute(appProfile, GLVND_PROFILE_ATTRIB_OFFLOAD_VENDOR_NAME,
+                count, NULL, (uintptr_t *) vendorNames) != count) {
+        return;
+    }
+
+    for (i = 0; i < count; i++) {
+        if (TryGPUOffloadingVendor(dpyInfo, vendorNames[i], deviceUUIDs[i])) {
+            break;
+        }
+    }
+}
+
 __GLXvendorInfo *__glXLookupVendorByScreen(Display *dpy, const int screen)
 {
     __GLXvendorInfo *vendor = NULL;
@@ -539,6 +631,12 @@ __GLXvendorInfo *__glXLookupVendorByScreen(Display *dpy, const int screen)
     }
 
     __glvndPthreadFuncs.rwlock_wrlock(&dpyInfo->vendorLock);
+
+    if (!dpyInfo->offloadInitDone) {
+        dpyInfo->offloadInitDone = True;
+        CheckGPUOffloading(dpyInfo);
+    }
+
     vendor = dpyInfo->vendors[screen];
 
     if (!vendor) {
@@ -1087,6 +1185,9 @@ void __glXMappingTeardown(Bool doReset)
 
         /* Free any generated entrypoints */
         glvndFreeEntrypoints();
+
+        glvndProfileFree(appProfile);
+        appProfile = NULL;
     }
 
 }

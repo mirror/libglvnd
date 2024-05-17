@@ -96,7 +96,7 @@ extern "C" {
  * will still work.
  */
 #define GLX_VENDOR_ABI_MAJOR_VERSION ((uint32_t) 1)
-#define GLX_VENDOR_ABI_MINOR_VERSION ((uint32_t) 0)
+#define GLX_VENDOR_ABI_MINOR_VERSION ((uint32_t) 1)
 #define GLX_VENDOR_ABI_VERSION ((GLX_VENDOR_ABI_MAJOR_VERSION << 16) | GLX_VENDOR_ABI_MINOR_VERSION)
 static inline uint32_t GLX_VENDOR_ABI_GET_MAJOR_VERSION(uint32_t version)
 {
@@ -223,7 +223,6 @@ typedef struct __GLXapiExportsRec {
      * thing that matters is finding out which vendor to dispatch to.
      */
     __GLXvendorInfo * (*vendorFromDrawable)(Display *dpy, GLXDrawable drawable);
-
 } __GLXapiExports;
 
 /*****************************************************************************
@@ -386,6 +385,26 @@ typedef struct __GLXapiImportsRec {
      */
     void (*patchThreadAttach)(void);
 
+    /*!
+     * (OPTIONAL) Requests that a vendor enable GPU offloading for a display.
+     *
+     * If the user requests GPU offloading, then libglvnd will call this
+     * function before it tries to select a vendor for any screens.
+     *
+     * If the vendor supports GPU offloading, then it should set
+     * enabledScreens[SCREEN] to True for whichever screens it supports, and
+     * then return True.
+     *
+     * If initOffloadVendor returns True, then libglvnd will assign this vendor
+     * to any screens where enabledScreens[SCREEN] is True. For any remaining
+     * screens, libglvnd will use its nromal vendor selection behavior.
+     *
+     * \param dpy The display pointer.
+     * \param deviceUUID The device UUID, as a 16-byte binary value.
+     * \param[out] enabledScreens An array of length ScreenCount(dpy), which
+     *      indicates which screens the vendor supports.
+     */
+    Bool (*initOffloadVendor) (Display *dpy, const GLubyte *deviceUUID, Bool *enabledScreens);
 } __GLXapiImports;
 
 /*****************************************************************************/

@@ -91,7 +91,9 @@ typedef struct __EGLdispatchTableStaticRec {
 
     // Extension functions that libEGL cares about.
     EGLBoolean (* queryDevicesEXT) (EGLint max_devices, EGLDeviceEXT *devices, EGLint *num_devices);
+    const char * (* queryDeviceStringEXT) (EGLDeviceEXT device, EGLint name);
     EGLBoolean (* queryDisplayAttrib) (EGLDisplay dpy, EGLint attribute, EGLAttrib *value);
+    EGLBoolean (* queryDeviceBinaryEXT) (EGLDeviceEXT device, EGLint name, EGLint max_size, void *value, EGLint *size);
 
 
     EGLint (* debugMessageControlKHR) (EGLDEBUGPROCKHR callback, const EGLAttrib *attrib_list);

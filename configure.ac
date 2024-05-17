@@ -117,6 +117,26 @@ AS_IF([test "x$enable_entrypoint_patching" = "xyes"],
       [AC_DEFINE([GLDISPATCH_ENABLE_PATCHING], 1,
       [Define to 1 to enable entrypoint patching in libGLdispatch.])])
 
+AC_ARG_ENABLE([app-profile],
+    [AS_HELP_STRING([--app-profile],
+        [Do not build or use the app profile library @<:@default=enabled@:>@])],
+    [enable_app_profile="$enableval"],
+    [enable_app_profile=yes]
+)
+AM_CONDITIONAL([ENABLE_APP_PROFILE], [test "x$enable_app_profile" = "xyes"])
+
+AC_ARG_ENABLE([vulkan],
+    [AS_HELP_STRING([--disable-vulkan],
+        [Disable Vulkan app profile layer @<:@default=enabled@:>@])],
+    [enable_vulkan="$enableval"],
+    [enable_vulkan="$enable_app_profile"]
+)
+AM_CONDITIONAL([ENABLE_VULKAN], [test "x$enable_vulkan" = "xyes"])
+
+if test "x$enable_app_profile" != "xyes" -a "x$enable_vulkan" = "xyes" ; then
+    AC_MSG_ERROR([Can't build the Vulkan layer without the app profile library.])
+fi
+
 dnl
 dnl Arch/platform-specific settings. Copied from mesa
 dnl
@@ -218,6 +238,10 @@ fi
 if test "x$enable_glx" = "xyes" ; then
     PKG_CHECK_MODULES([XEXT], [xext])
     PKG_CHECK_MODULES([GLPROTO], [glproto])
+fi
+
+if test "x$enable_vulkan" = "xyes" ; then
+    PKG_CHECK_MODULES([VULKAN], [vulkan])
 fi
 
 dnl Checks for typedefs, structures, and compiler characteristics.
@@ -451,6 +475,8 @@ AC_CONFIG_FILES([Makefile
                  src/GLdispatch/Makefile
                  src/GLdispatch/vnd-glapi/Makefile
                  src/util/Makefile
+                 src/app_profile/Makefile
+                 src/vulkanconfig/Makefile
                  tests/Makefile
                  tests/dummy/Makefile])
 AC_OUTPUT

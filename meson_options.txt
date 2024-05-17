@@ -89,3 +89,14 @@ option(
   type : 'feature',
   description : 'Allow vendor libraries to patch OpenGL entrypoint functions.'
 )
+option(
+  'app-profile',
+  type : 'boolean',
+  value : true,
+  description : 'Build and use the app profile library.'
+)
+option(
+  'vulkan',
+  type : 'feature',
+  description : 'Build the Vulkan app profile layer.'
+)
