@@ -67,6 +67,12 @@ typedef struct __GLXdisplayInfoRec {
      * Do not access this directly. Instead, call \c __glXLookupVendorByScreen.
      */
     __GLXvendorInfo **vendors;
+
+    /**
+     * Keeps track of whether we've checked for GPU offloading support for
+     * this display.
+     */
+    Bool offloadInitDone;
     glvnd_rwlock_t vendorLock;
 
     DEFINE_LKDHASH(__GLXvendorXIDMappingHash, xidVendorHash);

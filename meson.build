@@ -118,6 +118,21 @@ if get_option('hgl') and host_machine.system() in ['haiku']
   with_hgl = true
 endif
 
+dep_vulkan = dep_null
+with_vulkan = false
+if get_option('vulkan').enabled()
+  if not get_option('app-profile')
+    error('Can\'t build the Vulkan layer without the app profile library.')
+  endif
+  dep_vulkan = dependency('vulkan', required : true)
+  with_vulkan = true
+elif get_option('vulkan').auto()
+  if get_option('app-profile')
+    dep_vulkan = dependency('vulkan', required : false)
+    with_vulkan = dep_vulkan.found()
+  endif
+endif
+
 if cc.compiles('typeof(int *);', name : 'typeof')
   add_project_arguments('-DHAVE_TYPEOF', language : ['c'])
 endif
@@ -232,6 +247,10 @@ endif
 
 if cc.has_header_symbol('dlfcn.h', 'RTLD_NOLOAD')
   add_project_arguments('-DHAVE_RTLD_NOLOAD', language : ['c'])
+endif
+
+if cc.has_header_symbol('fnmatch.h', 'FNM_CASEFOLD', args: ['-D_GNU_SOURCE'])
+  add_project_arguments('-DHAVE_FNM_CASEFOLD', language : ['c'])
 endif
 
 if cc.has_member('struct dirent', 'd_type', prefix : '#include <dirent.h>')

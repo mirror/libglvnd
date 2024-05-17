@@ -242,10 +242,12 @@ static GLboolean LookupVendorEntrypoints(__EGLvendorInfo *vendor)
     LOADENTRYPOINT(createPlatformPixmapSurface,   "eglCreatePlatformPixmapSurface"   );
     LOADENTRYPOINT(waitSync,                      "eglWaitSync"                      );
     LOADENTRYPOINT(queryDevicesEXT,               "eglQueryDevicesEXT"               );
+    LOADENTRYPOINT(queryDeviceStringEXT,          "eglQueryDeviceStringEXT"          );
 
     LOADENTRYPOINT(debugMessageControlKHR,        "eglDebugMessageControlKHR"        );
     LOADENTRYPOINT(queryDebugKHR,                 "eglQueryDebugKHR"                 );
     LOADENTRYPOINT(labelObjectKHR,                "eglLabelObjectKHR"                );
+    LOADENTRYPOINT(queryDeviceBinaryEXT,          "eglQueryDeviceBinaryEXT"          );
 #undef LOADENTRYPOINT
 
     // eglQueryDisplayAttrib has KHR, EXT, and NV versions. They're all
@@ -385,6 +387,7 @@ static void CheckVendorExtensionString(__EGLvendorInfo *vendor, const char *str)
 {
     static const char NAME_DEVICE_BASE[] = "EGL_EXT_device_base";
     static const char NAME_DEVICE_ENUM[] = "EGL_EXT_device_enumeration";
+    static const char NAME_DEVICE_QUERY[] = "EGL_EXT_device_query";
     static const char NAME_PLATFORM_DEVICE[] = "EGL_EXT_platform_device";
     static const char NAME_MESA_PLATFORM_GBM[] = "EGL_MESA_platform_gbm";
     static const char NAME_KHR_PLATFORM_GBM[] = "EGL_KHR_platform_gbm";
@@ -397,9 +400,20 @@ static void CheckVendorExtensionString(__EGLvendorInfo *vendor, const char *str)
         return;
     }
 
+    if (!vendor->supportsDevice || !vendor->supportsDeviceQuery) {
+        if (IsTokenInString(str, NAME_DEVICE_BASE, sizeof(NAME_DEVICE_BASE) - 1, " ")) {
+            vendor->supportsDevice = EGL_TRUE;
+            vendor->supportsDeviceQuery = EGL_TRUE;
+        }
+    }
+
+    if (!vendor->supportsDeviceQuery) {
+        if (IsTokenInString(str, NAME_DEVICE_QUERY, sizeof(NAME_DEVICE_QUERY) - 1, " ")) {
+            vendor->supportsDeviceQuery = EGL_TRUE;
+        }
+    }
     if (!vendor->supportsDevice) {
-        if (IsTokenInString(str, NAME_DEVICE_BASE, sizeof(NAME_DEVICE_BASE) - 1, " ")
-                || IsTokenInString(str, NAME_DEVICE_ENUM, sizeof(NAME_DEVICE_ENUM) - 1, " ")) {
+        if (IsTokenInString(str, NAME_DEVICE_ENUM, sizeof(NAME_DEVICE_ENUM) - 1, " ")) {
             vendor->supportsDevice = EGL_TRUE;
         }
     }
@@ -444,6 +458,9 @@ static void CheckVendorExtensions(__EGLvendorInfo *vendor)
 
     if (vendor->staticDispatch.queryDevicesEXT == NULL) {
         vendor->supportsDevice = EGL_FALSE;
+    }
+    if (vendor->staticDispatch.queryDeviceStringEXT == NULL) {
+        vendor->supportsDeviceQuery = EGL_FALSE;
     }
 
     if (!vendor->supportsDevice) {

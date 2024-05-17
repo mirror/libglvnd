@@ -221,6 +221,30 @@ enum
      * to modify libEGL to match.
      */
     __EGL_VENDOR_STRING_PLATFORM_EXTENSIONS,
+
+    /*!
+     * The name of the vendor, if the vendor supports GPU offloading.
+     *
+     * If the vendor provides this string, then it must also support libglvnd's
+     * GPU offloading interface.
+     *
+     * If the process is configured for GPU offloading, then the libglvnd will
+     * append an EGL_DEVICE_EXT attribute to eglGetPlatformDisplay, which
+     * specifies an EGLDeviceEXT handle.
+     *
+     * If the vendor can't support GPU offloading for the native display on
+     * that particular device, then the vendor's return EGL_NO_DISPLAY from
+     * its eglGetPlatformDisplay implementation. That is, the vendor must check
+     * for support in eglGetPlatformDisplay, *not* in eglInitialize.
+     *
+     * In addition, the vendor must support the EGL_EXT_device_persistent_id
+     * extension, and the EGL_DRIVER_NAME_EXT string for each device must match
+     * the string for __EGL_VENDOR_OFFLOAD_NAME.
+     *
+     * The vendor name should also match the vendor name used for GLX, so that
+     * the same configuration can apply to EGL and GLX.
+     */
+    __EGL_VENDOR_OFFLOAD_NAME,
 };
 
 /*!

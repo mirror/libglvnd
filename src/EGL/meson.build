@@ -62,6 +62,7 @@ libEGL = shared_library(
   dependencies : [
     dep_threads, dep_dl, dep_m, dep_x11_headers, idep_trace, idep_glvnd_pthread,
     idep_utils_misc, idep_cjson, idep_winsys_dispatch, idep_gldispatch,
+    idep_AppProfile,
   ],
   version : '1.1.0',
   install : true,

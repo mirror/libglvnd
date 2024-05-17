@@ -1,5 +1,6 @@
 SUBDIRS =
 SUBDIRS += util
+SUBDIRS += app_profile
 SUBDIRS += GLdispatch
 SUBDIRS += OpenGL
 
@@ -10,6 +11,10 @@ endif
 if ENABLE_GLX
 SUBDIRS += GLX
 SUBDIRS += GL
+endif
+
+if ENABLE_VULKAN
+SUBDIRS += vulkanconfig
 endif
 
 if ENABLE_GLES1
