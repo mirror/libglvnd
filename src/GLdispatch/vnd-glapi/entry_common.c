@@ -129,6 +129,11 @@ static void InvalidateCache(void)
 {
     __builtin___clear_cache(public_entry_start, public_entry_end);
 }
+#elif defined(USE_RISCV64_ASM)
+static void InvalidateCache(void)
+{
+    __builtin___clear_cache(public_entry_start, public_entry_end);
+}
 #else
 static void InvalidateCache(void)
 {

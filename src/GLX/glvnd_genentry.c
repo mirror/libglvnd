@@ -125,6 +125,16 @@ extern char glx_entrypoint_end[];
     "ld.d $t0, $t0,0\n" \
     "jirl $r0, $t0,0\n"
 
+#elif defined(USE_RISCV64_ASM)
+
+#define STUB_SIZE 32
+#define STUB_ASM_ARCH(slot) \
+    "la t0, entrypointFunctions\n" \
+    "li t1, " slot "*8\r\n" \
+    "add t0, t0, t1\r\n" \
+    "ld t0, 0(t0)\n" \
+    "jr t0\n"
+
 #else
 #error "Can't happen -- not implemented"
 #endif

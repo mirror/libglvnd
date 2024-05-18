@@ -56,6 +56,8 @@ else
     _entry_files += 'entry_ppc64_tsd.c'
   elif gl_dispatch_type == 'loongarch64_tsd'
     _entry_files += 'entry_loongarch64_tsd.c'
+  elif gl_dispatch_type == 'riscv64_tsd'
+    _entry_files += 'entry_riscv64_tsd.c'
   else
     error('No matching ASM file for @0@'.format(gl_dispatch_type))
   endif
