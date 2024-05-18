@@ -53,6 +53,23 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    // Make sure libglvnd can correctly handle returning a partial list of devices.
+    memset(devices, 0, sizeof(devices));
+    printf("Getting partial device list.\n");
+    if (!ptr_eglQueryDevicesEXT(DUMMY_TOTAL_DEVICE_COUNT - 1, devices, &deviceCount)) {
+        printf("eglQueryDevicesEXT failed\n");
+        return 1;
+    }
+    if (deviceCount != DUMMY_TOTAL_DEVICE_COUNT - 1) {
+        printf("eglQueryDevicesEXT returned the wrong count\n");
+        printf("Expected 1, but got %d\n", deviceCount);
+        return 1;
+    }
+    if (devices[DUMMY_TOTAL_DEVICE_COUNT - 1] != NULL) {
+        printf("eglQueryDevicesEXT wrote past the end of the array\n");
+        return 1;
+    }
+
     printf("Getting device handles.\n");
     if (!ptr_eglQueryDevicesEXT(DUMMY_TOTAL_DEVICE_COUNT, devices, &deviceCount)) {
         printf("eglQueryDevicesEXT failed\n");

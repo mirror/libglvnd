@@ -48,6 +48,7 @@
 typedef struct
 {
     pfn_DummySetDeviceCount SetDeviceCount;
+    pfn_DummyForceQueryDevicesError ForceQueryDevicesError;
 } DummyVendorFunctions;
 
 extern const char *DUMMY_VENDOR_NAMES[DUMMY_VENDOR_COUNT];
