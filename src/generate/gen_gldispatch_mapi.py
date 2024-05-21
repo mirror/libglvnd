@@ -102,9 +102,23 @@ def generate_table(functions, allFunctions):
 
 def generate_noop_array(functions):
     text = "#ifdef MAPI_TMP_NOOP_ARRAY\n"
-    text += "#ifdef DEBUG\n\n"
 
+    # Special-case glGetError to make sure that it doesn't return zero (i.e.,
+    # GL_NO_ERROR).
+
+    text += r"""
+static GLenum APIENTRY noopGetError(void)
+{
+   noop_warn("glGetError");
+   return GL_INVALID_OPERATION;
+}
+
+"""
+
+    text += "#ifdef DEBUG\n\n"
     for func in functions:
+        if func.basename == "GetError":
+            continue
         text += "static {f.rt} APIENTRY noop{f.basename}({f.decArgs})\n".format(f=func)
         text += "{\n"
         if (len(func.args) > 0):
@@ -126,7 +140,12 @@ def generate_noop_array(functions):
     text += "};\n\n"
     text += "#else /* DEBUG */\n\n"
     text += "const mapi_func table_noop_array[] = {\n"
-    for i in range(len(functions) + genCommon.MAPI_TABLE_NUM_DYNAMIC - 1):
+    for func in functions:
+        if func.basename == "GetError":
+            text += "   (mapi_func) noop{f.basename},\n".format(f=func)
+        else:
+            text += "   (mapi_func) noop_generic,\n"
+    for i in range(genCommon.MAPI_TABLE_NUM_DYNAMIC - 1):
         text += "   (mapi_func) noop_generic,\n"
     text += "   (mapi_func) noop_generic\n"
 
