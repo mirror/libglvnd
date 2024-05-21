@@ -246,6 +246,11 @@ static GLboolean LookupVendorEntrypoints(__EGLvendorInfo *vendor)
     LOADENTRYPOINT(debugMessageControlKHR,        "eglDebugMessageControlKHR"        );
     LOADENTRYPOINT(queryDebugKHR,                 "eglQueryDebugKHR"                 );
     LOADENTRYPOINT(labelObjectKHR,                "eglLabelObjectKHR"                );
+
+    LOADENTRYPOINT(queryRendererIntegerMESA,             "eglQueryRendererIntegerMESA"      	   );
+    LOADENTRYPOINT(queryRendererStringMESA,              "eglQueryRendererStringMESA"      	   );
+    LOADENTRYPOINT(queryCurrentRendererIntegerMESA,      "eglQueryCurrentRendererIntegerMESA"      );
+    LOADENTRYPOINT(queryCurrentRendererStringMESA,       "eglQueryCurrentRendererStringMESA"       );
 #undef LOADENTRYPOINT
 
     // eglQueryDisplayAttrib has KHR, EXT, and NV versions. They're all

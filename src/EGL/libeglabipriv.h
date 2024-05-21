@@ -97,6 +97,12 @@ typedef struct __EGLdispatchTableStaticRec {
     EGLint (* debugMessageControlKHR) (EGLDEBUGPROCKHR callback, const EGLAttrib *attrib_list);
     EGLBoolean (* queryDebugKHR) (EGLint attribute, EGLAttrib* value);
     EGLint (* labelObjectKHR) (EGLDisplay display, EGLenum objectType, EGLObjectKHR object, EGLLabelKHR label);
+
+    EGLBoolean (* queryRendererIntegerMESA) (EGLDisplay *dpy, EGLint renderer, EGLint attribute, EGLint *value);
+    const char * (* queryRendererStringMESA) (EGLDisplay *dpy, EGLint renderer, EGLint attribute);
+    EGLBoolean (* queryCurrentRendererIntegerMESA) (EGLint attribute, EGLint *value);
+    const char * (* queryCurrentRendererStringMESA) (EGLint attribute);
+
 } __EGLdispatchTableStatic;
 
 #endif
