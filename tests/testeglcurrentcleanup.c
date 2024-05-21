@@ -29,7 +29,50 @@
 #include <getopt.h>
 #include <unistd.h>
 #include <pthread.h>
+#if __APPLE__
+#include <err.h>
+#include <mach/semaphore.h>
+#include <mach/task.h>
+#ifndef mach_task_self
+#define mach_task_self() mach_task_self_
+extern mach_port_t mach_task_self_;
+#endif
+typedef semaphore_t sem_t;
+/* Compat shims */
+int sem_init(semaphore_t *sem, int pshared __unused, unsigned int value);
+int sem_destroy(semaphore_t *sem);
+
+#define	sem_wait(sp)	semaphore_wait(*(sp))
+#define	sem_post(sp)	semaphore_signal(*(sp))
+
+#define	PTHREAD_DETACHED	PTHREAD_CREATE_DETACHED
+#define	pthread_yield		sched_yield
+int
+sem_init(semaphore_t *sem, int pshared __unused, unsigned int value)
+{
+	mach_port_t self;
+	kern_return_t ret;
+
+	self = mach_task_self();
+	ret = semaphore_create(self, sem, SYNC_POLICY_FIFO, value);
+	if (ret != KERN_SUCCESS)
+		err(2, NULL);
+	return (0);
+}
+
+int
+sem_destroy(semaphore_t *sem)
+{
+	mach_port_t self;
+	kern_return_t ret;
+
+	self = mach_task_self();
+	ret = semaphore_destroy(self, *sem);
+	return (ret == KERN_SUCCESS ? 0 : 1);
+}
+#else
 #include <semaphore.h>
+#endif
 #include <assert.h>
 
 #include <EGL/egl.h>

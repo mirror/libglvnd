@@ -5,6 +5,12 @@
 #include <string.h>
 #include <dlfcn.h>
 
+#ifdef __APPLE__
+#define LIBEGL_FMT "libEGL_%s.0.dylib"
+#else
+#define LIBEGL_FMT "libEGL_%s.so.0"
+#endif
+
 const char *DUMMY_VENDOR_NAMES[DUMMY_VENDOR_COUNT] = {
     DUMMY_VENDOR_NAME_0,
     DUMMY_VENDOR_NAME_1,
@@ -72,7 +78,7 @@ void loadDummyVendorExtensions(void)
         if (dummyVendorHandles[i] == NULL)
         {
             char filename[128];
-            snprintf(filename, sizeof(filename), "libEGL_%s.so.0", DUMMY_VENDOR_NAMES[i]);
+            snprintf(filename, sizeof(filename), LIBEGL_FMT, DUMMY_VENDOR_NAMES[i]);
             dummyVendorHandles[i] = dlopen(filename, RTLD_LAZY | RTLD_LOCAL);
             if (dummyVendorHandles[i] == NULL)
             {

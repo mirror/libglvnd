@@ -96,8 +96,13 @@ void *entry_save_entrypoints(void)
 #if defined(USE_ARMV7_ASM) || defined(USE_AARCH64_ASM)
 static void InvalidateCache(void)
 {
+#if defined(__APPLE__)
+#include <libkern/OSCacheControl.h>
+    sys_icache_invalidate((void*)(public_entry_start), (size_t)((char*)(public_entry_end) - (char*)(public_entry_start)));
+#else
     // See http://community.arm.com/groups/processors/blog/2010/02/17/caches-and-self-modifying-code
     __builtin___clear_cache(public_entry_start, public_entry_end);
+#endif
 }
 #elif defined(USE_PPC64_ASM)
 static void InvalidateCache(void)

@@ -29,6 +29,12 @@ g_glx_dispatch_stub_list_h = custom_target(
   capture : true,
 )
 
+if host_machine.system() in ['darwin', 'ios']
+  ld_symbolic = ''
+else
+  ld_symbolic = '-Wl,-Bsymbolic'
+endif
+
 libGLX = shared_library(
   'GLX',
   [
@@ -39,7 +45,7 @@ libGLX = shared_library(
     g_glx_dispatch_stub_list_h,
   ],
   include_directories : [inc_include],
-  link_args : '-Wl,-Bsymbolic',
+  link_args : ld_symbolic,
   dependencies : [
     dep_dl, dep_x11, dep_xext, dep_glproto,
     idep_gldispatch, idep_trace,

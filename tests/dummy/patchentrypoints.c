@@ -31,6 +31,16 @@
 #include "compiler.h"
 #include "utils_misc.h"
 
+#ifdef __APPLE__
+#include <libkern/OSCacheControl.h>
+#endif
+
+#ifdef __APPLE__
+#define CLEAR_CACHE(from, to) sys_icache_invalidate((void*)(from), (size_t)((to) - (from)));
+#else
+#define CLEAR_CACHE(from, to) __builtin___clear_cache((char *)(from), (char *)(to));
+#endif
+
 static void patch_x86_64(char *writeEntry, const char *execEntry,
         int stubSize, void *incrementPtr)
 {
@@ -122,7 +132,7 @@ static void patch_armv7_thumb(char *writeEntry, const char *execEntry,
     memcpy(writeEntry, tmpl, sizeof(tmpl));
     *((uint32_t *)(writeEntry + offsetAddr)) = (uint32_t)incrementPtr;
 
-    __builtin___clear_cache((char *) execEntry, (char *) (execEntry + sizeof(tmpl)));
+    CLEAR_CACHE((char *) execEntry, (char *) (execEntry + sizeof(tmpl)));
 #else
     assert(0); // Should not be calling this
 #endif
@@ -151,7 +161,7 @@ static void patch_armv7_arm(char *writeEntry, const char *execEntry,
     memcpy(writeEntry, tmpl, sizeof(tmpl));
     *((uint32_t *)(writeEntry + offsetAddr)) = (uint32_t)incrementPtr;
 
-    __builtin___clear_cache((char *) execEntry, (char *) (execEntry + sizeof(tmpl)));
+    CLEAR_CACHE((char *) execEntry, (char *) (execEntry + sizeof(tmpl)));
 #else
     assert(0); // Should not be calling this
 #endif
@@ -185,7 +195,7 @@ static void patch_aarch64(char *writeEntry, const char *execEntry,
     memcpy(writeEntry, tmpl, sizeof(tmpl));
     *((uint64_t *)(writeEntry + offsetAddr)) = (uint64_t) incrementPtr;
 
-    __builtin___clear_cache((char *) execEntry, (char *) (execEntry + sizeof(tmpl)));
+    CLEAR_CACHE((char *) execEntry, (char *) (execEntry + sizeof(tmpl)));
 #else
     assert(0); // Should not be calling this
 #endif
@@ -263,7 +273,7 @@ static void patch_loongarch64(char *writeEntry, const char *execEntry,
     memcpy(writeEntry, tmpl, sizeof(tmpl));
     *((uint64_t *)(writeEntry + offsetAddr)) = (uint64_t) incrementPtr;
 
-    __builtin___clear_cache((char *) execEntry, (char *) (execEntry + sizeof(tmpl)));
+    CLEAR_CACHE((char *) execEntry, (char *) (execEntry + sizeof(tmpl)));
 #else
     assert(0); // Should not be calling this
 #endif
